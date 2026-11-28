@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { conflictingAeoVersions } from "../lib/seoEvidence";
 import { lockClientGovernance } from "../lib/clientGovernanceLock";
 import { workflowSpecifications } from "../lib/workflowSpecifications";
@@ -174,6 +175,11 @@ export function createEngagementWorkspaceRouter(
       }))?.version ?? null,
       executedSlaVersions: executedSlas.map(row => row.version),
       financialSummary: sumFinancialLedger(ledger.map(item => FinancialEntry.parse(JSON.parse(item.content)))),
+      reviewedOpportunities:(await prisma.engagementRevision.findMany({where:{...scope,kind:"opportunity",status:"reviewed"},
+        distinct:["period"],orderBy:{version:"desc"},select:{period:true,version:true,content:true}})).map(row=>{
+          const review=OpportunityReview.parse(JSON.parse(row.content));
+          return {reference:row.period,version:row.version,title:review.title,serviceId:review.scores.serviceId};
+        }),
       measurement: {registry: kpiRegistry, registryVersion: kpiRegistryVersion, readinessRubric, readinessLevels,
         services: transformationServices.map(({id, name}) => ({id, name}))},
     });
@@ -219,6 +225,16 @@ export function createEngagementWorkspaceRouter(
         const estimate = SavedEstimate.parse(content.data);
         const intake = await intakeSource(db, scope);
         if (estimate.source && !sameSource(estimate.source, intake?.source ?? null)) return "stale";
+        for (const workstream of estimate.input.workstreams) {
+          workstream.workstreamId ??= randomUUID();
+          if (!workstream.opportunity) continue;
+          const ref=workstream.opportunity;
+          const source=await db.engagementRevision.findFirst({where:{...scope,kind:"opportunity",period:ref.reference,status:"reviewed"},orderBy:{version:"desc"}});
+          if (!source || source.version!==ref.version) return "stale";
+          const reviewed=OpportunityReview.parse(JSON.parse(source.content));
+          if (workstream.serviceId!==reviewed.scores.serviceId ||
+            (reviewed.specification && workstream.specification?.id!==reviewed.specification.id)) return "opportunity-mismatch";
+        }
         const {provenance, unknownFields} = reviewedEstimateProvenance(estimate, new Date().toISOString());
         const currentSla = Object.values(provenance).some(item => item.origin === "sla") ? await db.engagementRevision.findFirst({
           where: {...scope, kind: "sla", status: {in: ["executed", "published"]}}, orderBy: {version: "desc"},
@@ -269,6 +285,7 @@ export function createEngagementWorkspaceRouter(
       });
     });
     if (outcome === "missing") { reply(res, 404, "Client engagement not found."); return; }
+    if(outcome==="opportunity-mismatch"){reply(res,422,"Use the reviewed opportunity’s service and selected workflow specification.");return;}
     if (outcome === "invalid-provenance") { reply(res, 422, "Review the pricing fields and their source references."); return; }
     if (outcome === "incident-agreement") { reply(res, 409, "Use the executed SLA revision governing this incident."); return; }
     if (outcome === "financial-identity") { reply(res, 409, "A ledger entry keeps its original source, period, and category. Record a correction or reversal with its own evidence."); return; }

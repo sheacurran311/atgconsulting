@@ -20,7 +20,8 @@ import { EngagementRecord } from "../app/EngagementRecord";
 
 type Kind = WorkspaceRecord["kind"];
 type Intake = {id: string; status: string; createdAt: string; engagementId: string | null};
-type Snapshot = {records: WorkspaceRecord[]; source: WorkspaceSource | null; contextVersion?: number; measurement?: MeasurementConfig; financialSummary?: FinancialSummary; executedSlaVersions?: number[]; latestSlaVersion?: number | null};
+type OpportunityOption = {reference:string;version:number;title:string;serviceId:string};
+type Snapshot = {reviewedOpportunities?:OpportunityOption[];records: WorkspaceRecord[]; source: WorkspaceSource | null; contextVersion?: number; measurement?: MeasurementConfig; financialSummary?: FinancialSummary; executedSlaVersions?: number[]; latestSlaVersion?: number | null};
 const tabs = [{value: "readiness", label: "Readiness"}, {value: "opportunity", label: "Opportunities"}, {value: "measurement", label: "Value Measurement Plan"}, {value: "estimate", label: "Pricing"}, {value: "sla", label: "SLA"}, {value: "sla-incident", label: "SLA performance"}, {value: "value", label: "Monthly ROI"}, {value: "financial", label: "Financial evidence"}, {value: "advisory", label: "Fractional AI leadership"}, {value: "seo", label: "SEO and AEO"}, {value: "change", label: "Change orders"}] as const;
 const usesPeriod = (kind: Kind) => kind === "value" || kind === "advisory" || kind === "seo" || kind === "readiness";
 const usesKey = (kind: Kind) => usesPeriod(kind) || kind === "change" || kind === "opportunity" || kind === "financial" || kind === "sla-incident";
@@ -112,15 +113,15 @@ function Workspace({url, clientId, catalog, specifications}: {url: string; clien
     </section>}
     {loading ? <p role="status">Loading workspace…</p> : error ? <p role="alert" className="text-red-600">{error} <button type="button" onClick={() => setReload(value => value + 1)} className="btn-ghost">Retry</button></p> :
       snapshot && (!usesKey(kind) || key) && <Editor key={kind + key} kind={kind} period={key} record={record} url={url} clientId={clientId} specifications={specifications} catalog={catalog}
-        latestSlaVersion={snapshot.latestSlaVersion} executedSlas={snapshot.executedSlaVersions ?? []} config={snapshot.measurement} contextVersion={snapshot.contextVersion} source={snapshot.source} onRecord={next => setSnapshot(current => current && ({
+        opportunities={snapshot.reviewedOpportunities ?? []} latestSlaVersion={snapshot.latestSlaVersion} executedSlas={snapshot.executedSlaVersions ?? []} config={snapshot.measurement} contextVersion={snapshot.contextVersion} source={snapshot.source} onRecord={next => setSnapshot(current => current && ({
           ...current, records: [next, ...current.records.filter(item => item.kind !== next.kind || item.period !== next.period)],
         }))} onSource={next => setSnapshot(current => current && ({...current, source: next}))}
         onReload={() => setReload(value => value + 1)} />}
   </>;
 }
 
-function Editor({kind, period, record, source, url, clientId, catalog, specifications, config, contextVersion, executedSlas, latestSlaVersion, onRecord, onSource, onReload}: {
-  kind: Kind; period: string; record: WorkspaceRecord | undefined; source: WorkspaceSource | null; url: string; clientId: string; specifications: CatalogOptions; catalog?: EstimateCatalog; config?: MeasurementConfig; contextVersion?: number; executedSlas: number[]; latestSlaVersion?: number | null;
+function Editor({opportunities,kind, period, record, source, url, clientId, catalog, specifications, config, contextVersion, executedSlas, latestSlaVersion, onRecord, onSource, onReload}: {
+  opportunities:OpportunityOption[]; kind: Kind; period: string; record: WorkspaceRecord | undefined; source: WorkspaceSource | null; url: string; clientId: string; specifications: CatalogOptions; catalog?: EstimateCatalog; config?: MeasurementConfig; contextVersion?: number; executedSlas: number[]; latestSlaVersion?: number | null;
   onRecord: (value: WorkspaceRecord) => void; onSource: (value: WorkspaceSource | null) => void; onReload: () => void;
 }) {
   const [incident, setIncident] = useState(record?.kind === "sla-incident" ? record.content : () => newSlaIncident(period, executedSlas[0] ?? 0));
@@ -200,7 +201,7 @@ function Editor({kind, period, record, source, url, clientId, catalog, specifica
     {kind === "readiness" && config && <ReadinessEditor source={source?.source.fitCall} value={readiness} change={setReadiness} config={config} />}
     {kind === "opportunity" && config && <OpportunityEditor source={source?.source.fitCall} specifications={specifications} value={opportunity} change={setOpportunity} config={config} lockedService={!!record} />}
     {kind === "measurement" && config && <MeasurementEditor value={measurement} change={setMeasurement} config={config} />}
-    {kind === "estimate" && <EngagementEstimateEditor value={estimate} onChange={setEstimate} slaVersion={latestSlaVersion} source={source} specifications={specifications} catalog={catalog}
+    {kind === "estimate" && <EngagementEstimateEditor opportunities={opportunities} value={estimate} onChange={setEstimate} slaVersion={latestSlaVersion} source={source} specifications={specifications} catalog={catalog}
       saved={record?.kind === "estimate" ? record : undefined} busy={busy} dirty={dirty} copyQuote={installments => {
         void run(async () => {
           await adminJson(endpoint + "/copy-quote", body("POST", {

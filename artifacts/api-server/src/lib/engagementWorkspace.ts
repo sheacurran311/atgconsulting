@@ -17,6 +17,8 @@ export const reportPeriod = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 const date = z.string().date();
 export const estimateFormula = 1;
 const workstream = z.object({
+  workstreamId:z.string().uuid().optional(),
+  opportunity:z.object({reference:z.string().regex(/^[A-Z0-9][A-Z0-9-]{0,26}$/),version:z.number().int().positive()}).strict().optional(),
   specification: specificationRef.optional(),
   catalog: z.object({id: z.string().refine(id => workflowEstimateCatalog.some(entry => entry.id === id)),
     version: z.literal(workflowEstimateCatalogVersion), sizing: z.enum(["low", "high"]),
@@ -38,6 +40,8 @@ export const EstimateInput = z.object({
   slaCoverage: z.string().trim().max(1000),
   workstreams: z.array(workstream).min(1).max(12),
 }).strict().superRefine((input, ctx) => {
+  const identities=input.workstreams.flatMap(row=>row.workstreamId ? [row.workstreamId] : []);
+  if (new Set(identities).size!==identities.length) ctx.addIssue({code:"custom",message:"Each estimate workstream needs a distinct identity."});
   if (input.engagement === "project" && (input.sharedMonthlyCents || input.monthlyReserveCents ||
     input.workstreams.some(row => row.advisory || row.support || row.monitoring || row.monthlyDirectCents || row.monthlyFeeCents))) {
     ctx.addIssue({code: "custom", message: "Recurring hours and costs require a monthly engagement."});
@@ -214,7 +218,7 @@ export function estimateFieldValues(input: EstimateInput) {
   const {workstreams, ...general} = input;
   return new Map<string, unknown>([
     ...Object.entries(general),
-    ...workstreams.flatMap((row, index) => Object.entries(row).filter(([key]) => key !== "catalog")
+    ...workstreams.flatMap((row, index) => Object.entries(row).filter(([key]) => !["catalog","workstreamId","opportunity","specification"].includes(key))
       .map(([key, value]) => ["workstreams." + index + "." + key, value] as const)),
   ]);
 }

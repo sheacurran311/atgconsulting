@@ -30,8 +30,8 @@ const expenses = [
   ["setupFeeCents", "Negotiated setup fee (USD)"], ["monthlyFeeCents", "Negotiated monthly fee (USD)"],
 ] as const;
 
-export function EngagementEstimateEditor({value, onChange, source, catalog, specifications, saved, copyQuote, busy, dirty, slaVersion}: {
-  specifications: CatalogOptions; slaVersion?: number | null; catalog?: EstimateCatalog; value: SavedEstimate; onChange: (value: SavedEstimate) => void; source: WorkspaceSource | null;
+export function EngagementEstimateEditor({opportunities,value, onChange, source, catalog, specifications, saved, copyQuote, busy, dirty, slaVersion}: {
+  opportunities:{reference:string;version:number;title:string;serviceId:string}[]; specifications: CatalogOptions; slaVersion?: number | null; catalog?: EstimateCatalog; value: SavedEstimate; onChange: (value: SavedEstimate) => void; source: WorkspaceSource | null;
   saved: Extract<WorkspaceRecord, {kind: "estimate"}> | undefined;
   copyQuote: (installments: {label: string; amount: string}[]) => void; busy: boolean; dirty: boolean;
 }) {
@@ -65,7 +65,7 @@ export function EngagementEstimateEditor({value, onChange, source, catalog, spec
   const monthly = input.engagement === "monthly";
   const set = <K extends keyof Estimate>(key: K, next: Estimate[K]) => onChange({...value, input: {...input, [key]: next}, provenance: key === "workstreams" ? value.provenance : clearSource(key)});
   const row = <K extends keyof Workstream>(index: number, field: K, next: Workstream[K]) =>
-    onChange({...value, input: {...input, workstreams: input.workstreams.map((item, i) => i === index ? {...item, ...(field === "serviceId" ? {specification: undefined} : {}), [field]: next} : item)},
+    onChange({...value, input: {...input, workstreams: input.workstreams.map((item, i) => i === index ? {...item, ...(field === "serviceId" ? {specification: undefined, opportunity:undefined} : {}), [field]: next} : item)},
       provenance: clearSource("workstreams." + index + "." + String(field))});
   const stale = !!value.source && JSON.stringify(value.source) !== JSON.stringify(source?.source);
   return <>
@@ -147,6 +147,11 @@ export function EngagementEstimateEditor({value, onChange, source, catalog, spec
         <TextField label="Workstream name" value={item.label} onChange={next => row(index, "label", next)} />
         <SelectField label="Service" value={item.serviceId ?? ""} onChange={next => row(index, "serviceId", next || null)}
           choices={[{value: "", label: "Select a service"}, ...transformationServices.map(service => ({value: service.id, label: service.name}))]} />
+        <SelectField label="Reviewed opportunity" value={item.opportunity ? item.opportunity.reference+"@"+item.opportunity.version : ""}
+          choices={[{value:"",label:"No linked opportunity"},...opportunities.filter(option=>option.serviceId===item.serviceId)
+            .map(option=>({value:option.reference+"@"+option.version,label:option.title+" · "+option.reference+" v"+option.version}))]}
+          onChange={id=>{const option=opportunities.find(o=>o.reference+"@"+o.version===id);
+            row(index,"opportunity",option ? {reference:option.reference,version:option.version} : undefined);}}/>
         <SpecificationPicker options={specifications} service={item.serviceId} value={item.specification} change={ref => row(index, "specification", ref)} />
         <NumericField label="Quantity" min={1} value={item.quantity} onChange={next => row(index, "quantity", next ?? 1)} />
         <SelectField label="Complexity" value={item.complexity} onChange={next => row(index, "complexity", next)}
