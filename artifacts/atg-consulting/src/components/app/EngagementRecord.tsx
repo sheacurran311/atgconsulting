@@ -1,3 +1,4 @@
+import PrintableAgreement from "../PrintableAgreement";
 import type { ReactNode } from "react";
 import { usd, type WorkspaceRecord, type ValueReportInput } from "@/lib/engagementWorkspace";
 
@@ -203,8 +204,8 @@ export function EngagementRecord({record}: {record: Exclude<WorkspaceRecord, {ki
   }
   if (record.kind === "sla") {
     const {content} = record;
-    return <article className="space-y-4 break-words">
-      <h3 className="font-bold">{content.title} · {record.status === "executed" ? "Executed" : "Review copy"}</h3>
+    return <PrintableAgreement title={"SLA v"+record.version}><article className="space-y-4 break-words">
+      <h3 className="font-bold">{content.title} · Revision {record.version} · {record.status === "executed" ? "Executed" : "Review copy"}</h3>
       <dl className="grid gap-3 text-sm sm:grid-cols-2">
         <Fact label="Parties">{content.atgParty} and {content.clientParty}</Fact>
         <Fact label="Agreement">{content.contractReference}</Fact>
@@ -232,7 +233,7 @@ export function EngagementRecord({record}: {record: Exclude<WorkspaceRecord, {ki
           <Fact label="Update cadence">{item.updates}</Fact>
           <Fact label="Restoration objective">{item.restoration}</Fact>
         </dl>)}</div>
-    </article>;
+    </article></PrintableAgreement>;
   }
   const {content} = record;
   return <article className="space-y-4 break-words">

@@ -41,10 +41,11 @@ jobs:
       - name: Replay the workflow and fit-call revision migrations
         working-directory: artifacts/api-server
         run: |
-          sed -E '/^[[:space:]]+specification(Id|Version|Stage)[[:space:]]/d; /snapshots[[:space:]]+FitCallRevision/d; /^model FitCallRevision \{/,/^}/d' prisma/schema.prisma > "$RUNNER_TEMP/previous-schema.prisma"
+          sed -E '/^[[:space:]]+contentSha256 String\?/d; /^[[:space:]]+specification(Id|Version|Stage)[[:space:]]/d; /snapshots[[:space:]]+FitCallRevision/d; /^model FitCallRevision \{/,/^}/d' prisma/schema.prisma > "$RUNNER_TEMP/previous-schema.prisma"
           pnpm exec prisma db push --skip-generate --schema "$RUNNER_TEMP/previous-schema.prisma"
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261128000200_milestone_workflow/migration.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261128000300_fit_call_revisions/migration.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261128000400_document_digest/migration.sql
       - run: pnpm --filter @workspace/api-server exec prisma migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --exit-code
       - run: pnpm run build
       - run: pnpm --filter @workspace/api-server test

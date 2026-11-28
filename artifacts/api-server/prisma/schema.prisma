@@ -206,6 +206,7 @@ model ActionItem {
 // ── Documents ─────────────────────────────────────────────────────────────────
 
 model Document {
+  contentSha256 String?
   id               String   @id @default(cuid())
   clientId         String?  // null = shared library
   client           Client?  @relation(fields: [clientId], references: [id])

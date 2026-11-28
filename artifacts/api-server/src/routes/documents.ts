@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 /**
  * Document routes.
  * GET  /api/documents/[id]/download — authenticated signed-URL redirect
@@ -71,6 +72,7 @@ router.get("/documents/local/:key", (req, res) => {
 
 router.post("/admin/clients/:clientId/documents", withUser, requireAdmin, async (req, res) => {
   const actor = (req as AuthedRequest).atgUser!;
+  if(actor.isImpersonating){res.sendStatus(403);return;}
   const clientId2 = Array.isArray(req.params.clientId) ? req.params.clientId[0]! : req.params.clientId;
   const client = await prisma.client.findUnique({ where: { id: clientId2 } });
   if (!client) { res.status(404).json({ error: "Client not found." }); return; }
@@ -99,7 +101,7 @@ router.post("/admin/clients/:clientId/documents", withUser, requireAdmin, async 
       const visibleToClient = req.headers["x-visible-to-client"] !== "false";
 
       const doc = await prisma.document.create({
-        data: { clientId: client.id, title, type, storageKey: key, mime, size: buffer.length, visibleToClient, uploadedById: actor.id },
+        data: { clientId: client.id, title, type, storageKey: key, mime, size: buffer.length, contentSha256:createHash("sha256").update(buffer).digest("hex"), visibleToClient, uploadedById: actor.id },
       });
       await audit({ actorUserId: actor.id, action: "DOCUMENT_UPLOAD", entity: "Document", entityId: doc.id, meta: { clientId: client.id, title }, ip: req.ip });
       res.status(201).json(doc);

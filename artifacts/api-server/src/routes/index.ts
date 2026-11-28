@@ -1,3 +1,4 @@
+import statementsOfWork from "./statementsOfWork";
 import ownerMetricsRouter from "./ownerMetrics";
 import prospectSiteReviewRouter from "./prospectSiteReview";
 import deliveryMilestonesRouter from "./deliveryMilestones";
@@ -93,6 +94,7 @@ router.use(operationsRouter);
 router.use(businessContextRouter);
 router.use(engagementWorkspaceRouter);
 router.use(deliveryMilestonesRouter);
+router.use(statementsOfWork);
 router.use(seoGoogleRouter);
 
 export default router;

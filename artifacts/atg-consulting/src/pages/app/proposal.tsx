@@ -1,3 +1,4 @@
+import StatementDocument from "@/components/StatementDocument";
 import { usd } from "@/lib/engagementWorkspace";
 import { EngagementRecord } from "@/components/app/EngagementRecord";
 /**
@@ -67,6 +68,7 @@ function ReadyView({ proposal }: { proposal: ClientProposal }) {
         </p>
       </div>
 
+      {proposal.statementOfWork && <StatementDocument revision={proposal.statementOfWork}/>}
       {proposal.execSummary.trim() && (
         <Section label="01 — EXECUTIVE SUMMARY" title="The short version">
           <Paragraphs text={proposal.execSummary} />

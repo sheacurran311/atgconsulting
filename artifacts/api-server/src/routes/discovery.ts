@@ -1,5 +1,5 @@
 import { lockClientGovernance } from "../lib/clientGovernanceLock";
-import { SavedEstimate } from "../lib/engagementWorkspace";
+import { priceEngagement, SavedEstimate, SlaInput } from "../lib/engagementWorkspace";
 import { Prisma } from "@prisma/client";
 import { ContractSelection, commercialReviewSources, digestOf, newContractBinding } from "../lib/engagementContract";
 import { MeasurementPlan, OpportunityReview } from "../lib/engagementMeasurement";
@@ -1163,6 +1163,8 @@ router.post("/admin/discovery/:id/proposal/approve", withUser, requireAdmin, asy
     if (sources.measurement?.version !== input.measurementVersion ||
       (input.slaVersion !== null && sources.sla?.version !== input.slaVersion)) return "revision";
     if (sources.sla && input.slaVersion === null) return "sla";
+    const slaTerms=sources.sla && SlaInput.parse(JSON.parse(sources.sla.content));
+    if(slaTerms && slaTerms.additionalHourlyCents!==input.additionalHourlyCents)return "rate";
     if (new Set(input.opportunityRefs.map(ref => ref.reference)).size !== input.opportunityRefs.length) return "revision";
     if (input.opportunityRefs.length) {
       const context = await db.businessContextVersion.findFirst({where: {clientId: scope.clientId}, orderBy: {version: "desc"}});
@@ -1183,7 +1185,10 @@ router.post("/admin/discovery/:id/proposal/approve", withUser, requireAdmin, asy
     if (estimateVersion) {
       const estimate = await db.engagementRevision.findFirst({where: {...scope, kind: "estimate", period: "", version: estimateVersion}});
       if (!estimate || SavedEstimate.parse(JSON.parse(estimate.content)).input.additionalHourlyCents !== input.additionalHourlyCents) return "rate";
-      const rows=SavedEstimate.parse(JSON.parse(estimate.content)).input.workstreams;
+      const pricedInput=SavedEstimate.parse(JSON.parse(estimate.content)).input;
+      if(slaTerms && ((pricedInput.slaCoverage.trim() && pricedInput.slaCoverage.trim()!==slaTerms.coverage.trim()) ||
+        (pricedInput.engagement!=="project" && slaTerms.includedHours>priceEngagement(pricedInput).monthly.includedHours))) return "coverage";
+      const rows=pricedInput.workstreams;
       for(const link of input.milestoneLinks){
         const row=rows.find(item=>item.workstreamId===link.workstreamId);
         if(link.estimateVersion!==estimateVersion || !row || !deliveryPlan.milestones.some(item=>item.sequence===link.sequence)) return "revision";
@@ -1215,7 +1220,8 @@ router.post("/admin/discovery/:id/proposal/approve", withUser, requireAdmin, asy
       unlinked: "Link this intake to a client before preparing the engagement measurement plan.",
       stale: "The proposal changed. Reload and review before approval.",
       fitcall: "Complete the fit call and regenerate the proposal before approval.",
-      rate: "The additional-work rate must match the estimate used for the transferred quote.",
+      rate: "The additional-work rate must match the bound estimate and SLA.",
+      coverage: "Reconcile the SLA coverage and included hours with the transferred estimate.",
       scope: "Review scope, milestones, balanced USD quote and authorized acceptance language before approving.",
       revision: "The selected engagement revisions changed. Load and review the current versions.",
       sla: "An SLA review copy is available. Select its current revision before approving.",

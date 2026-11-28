@@ -44,7 +44,7 @@ export function EngagementEstimateEditor({opportunities,value, onChange, source,
   const fieldChoice = provenanceField.startsWith("workstreams.") ? Number(provenanceField.split(".")[1]) : -1;
   const fields = [
     ...Object.keys(input).filter(key => key !== "workstreams").map(key => ({value: key, label: key.replace(/([A-Z])/g, " $1")})),
-    ...input.workstreams.flatMap((item, index) => Object.keys(item).filter(key => key !== "catalog")
+    ...input.workstreams.flatMap((item, index) => Object.keys(item).filter(key => !["catalog","specification","workstreamId","opportunity"].includes(key))
       .map(key => ({value: "workstreams." + index + "." + key, label: "Workstream " + (index + 1) + " · " + key.replace(/([A-Z])/g, " $1")}))),
   ];
   const origin = value.provenance?.[provenanceField];
@@ -58,6 +58,26 @@ export function EngagementEstimateEditor({opportunities,value, onChange, source,
     if (sourceOrigin === "sla" && slaVersion) Object.assign(metadata, {reference: "sla", revision: String(slaVersion)});
     onChange({...value, source: ["intake", "fit-call", "proposal"].includes(sourceOrigin) ? source?.source ?? value.source : value.source,
       provenance: {...value.provenance, [provenanceField]: metadata}});
+  }
+  const conflicts=Object.entries(value.provenance ?? {}).flatMap(([field,meta])=>{
+    if(meta.origin!=="proposal" || !source?.source.proposal || meta.revision===source.source.proposal.updatedAt)return [];
+    const [,position,key]=field.split(".");
+    const item=input.workstreams[Number(position)];
+    if(!item || (key!=="setupFeeCents" && key!=="label"))return [];
+    const label=value.provenance?.["workstreams."+position+".label"]?.rawValue ?? item.label;
+    const proposed=source.proposal?.workstreams.find(entry=>entry.label===label);
+    return [{field,position:Number(position),key,meta,previous:meta.rawValue,current:item[key],incoming:proposed ? key==="label" ? proposed.label : proposed.amount : null}];
+  });
+  function resolveConflict(conflict:typeof conflicts[number],accept:boolean){
+    const ref=source?.source.proposal;
+    if(!ref)return;
+    const {field,position,key,incoming}=conflict;
+    const workstreams=input.workstreams.map((item,i)=>i!==position || !accept || incoming===null ? item :
+      {...item,[key]:key==="label" ? incoming : Math.round(Number(incoming)*100)});
+    const metadata:FieldProvenance=accept ? {origin:"proposal",reference:ref.id,revision:ref.updatedAt,
+      rawValue:incoming ?? "",rawUnit:key==="label" ? "text" : "USD",reviewed:true} :
+      {origin:"manual",note:"Retained during review of proposal revision "+ref.updatedAt};
+    onChange({...value,input:{...input,workstreams},provenance:{...value.provenance,[field]:metadata}});
   }
   function clearSource(key: string) {
     return {...value.provenance, [key]: {origin: "manual" as const}};
@@ -101,17 +121,23 @@ export function EngagementEstimateEditor({opportunities,value, onChange, source,
       </dl>
       <p className="break-words text-xs">Intake {source.source.intakeId} · {new Date(source.source.updatedAt).toLocaleString()}
         {source.source.fitCall && " · Fit call revision " + source.source.fitCall.revision}</p>
+      {conflicts.map(c=><div className={card} key={c.field}>
+        <strong>Review {c.field}</strong><p>Original source: {c.previous ?? "unrecorded"} · Current estimate: {String(c.current)} {c.key==="setupFeeCents" ? "cents" : ""} · Updated proposal: {c.incoming ?? "removed"} {c.meta.rawUnit}</p>
+        <button type="button" className="btn-ghost" onClick={()=>resolveConflict(c,false)}>Keep current estimate value</button>
+        {c.incoming!==null && <button type="button" className="btn-ghost" onClick={()=>resolveConflict(c,true)}>Use updated proposal value</button>}
+      </div>)}
       <div className="flex flex-wrap gap-2">
-        <button type="button" className="btn-ghost" onClick={() => onChange({...value, source: source.source})}>Link reviewed sources</button>
+        <button type="button" disabled={conflicts.length>0} className="btn-ghost" onClick={() => onChange({...value, source: source.source})}>Link reviewed sources</button>
         {!!source.proposal?.workstreams.length && <button type="button" className="btn-ghost" onClick={() => {
           const existing = input.workstreams.filter(item => item.label);
           const imported = source.proposal!.workstreams.filter(item => !existing.some(row => row.label === item.label))
             .map(item => ({...emptyWorkstream, label: item.label, setupFeeCents: Math.round(Number(item.amount) * 100)}));
-          const rows = [...input.workstreams, ...imported].slice(0, 12);
+          const base = input.workstreams.length===1 && JSON.stringify(input.workstreams[0])===JSON.stringify(emptyWorkstream) ? [] : input.workstreams;
+          const rows = [...base, ...imported].slice(0, 12);
           const reference = source.source.proposal;
-          const attributes = reference ? Object.fromEntries(rows.slice(input.workstreams.length).flatMap((_, index) => ["label", "setupFeeCents"]
-            .map(key => ["workstreams." + (input.workstreams.length + index) + "." + key,
-              {origin: "proposal" as const, reference: reference.id, revision: reference.updatedAt}]))) : {};
+          const attributes = reference ? Object.fromEntries(rows.slice(base.length).flatMap((item, index) => ["label", "setupFeeCents"]
+            .map(key => ["workstreams." + (base.length + index) + "." + key,
+              {origin: "proposal" as const, reference: reference.id, revision: reference.updatedAt, rawValue:key==="label" ? item.label : source.proposal!.workstreams.find(sourceRow=>sourceRow.label===item.label)!.amount, rawUnit:key==="label" ? "text" : "USD"}]))) : {};
           onChange({...value, source: source.source, input: {...input, workstreams: rows}, provenance: {...value.provenance, ...attributes}});
         }}>Add proposal workstreams</button>}
         {value.source && <button type="button" className="btn-ghost" onClick={() => onChange({...value, source: null})}>Save as manual estimate</button>}
@@ -136,7 +162,7 @@ export function EngagementEstimateEditor({opportunities,value, onChange, source,
         const replace = input.workstreams.length === 1 && JSON.stringify(input.workstreams[0]) === JSON.stringify(emptyWorkstream);
         const index = replace ? 0 : input.workstreams.length;
         const provenance = Object.fromEntries(["label", "implementation", "complexity"].map(key =>
-          ["workstreams." + index + "." + key, {origin: "catalog" as const, reference: selectedCatalog.id, revision: "1"}]));
+          ["workstreams." + index + "." + key, {origin: "catalog" as const, reference: selectedCatalog.id, revision: "1",rawValue:key==="label" ? item.label : key==="implementation" ? String(item.implementation) : selectedCatalog.difficulty,rawUnit:key==="implementation" ? "hours" : key==="complexity" ? "difficulty" : "text"}]));
         onChange({...value, input: {...input, workstreams: replace ? [item] : [...input.workstreams, item]}, provenance: {...value.provenance, ...provenance}});
       }}>Add reference to estimate</button>
     </details>}

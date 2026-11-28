@@ -144,6 +144,7 @@ router.get("/portal/proposal", resolve, requireAuth, async (req, res) => {
   const intake = intakes.find((i) => i.id === proposal.discoveryIntakeId);
   const scope = {clientId: user.clientId, workspace: proposal.discoveryIntakeId};
   const binding = await contractBindingFor(prisma, scope, proposal.id);
+  const statement=await prisma.engagementRevision.findFirst({where:{...scope,kind:"sow",period:"",status:{in:["approved","executed"]}},orderBy:{version:"desc"}});
   const commercialTerms = binding ? await (async () => {
     const [measurement, sla] = await Promise.all([
       prisma.engagementRevision.findFirstOrThrow({where: {...scope, kind: "measurement", period: "", version: binding.measurementVersion, status: "published"}}),
@@ -172,6 +173,7 @@ router.get("/portal/proposal", resolve, requireAuth, async (req, res) => {
     state,
     proposal: {
       ...toClientProposal(proposal, intake?.contactName ?? null),
+      statementOfWork:statement && {version:statement.version,status:statement.status,content:JSON.parse(statement.content)},
       commercialTerms,
       testInstallments: testPayments ? stages.flatMap((item, stage) => {
         const payment = payments.find(row => row.stage === stage);
