@@ -66,7 +66,7 @@ export default function EngagementWorkspacePanel({clientId}: {clientId: string})
     <Workspace key={workspace} clientId={clientId} specifications={specifications} catalog={catalog} url={base + "/" + encodeURIComponent(workspace)} />
     {workspace !== "unlinked" && <div key={workspace} className="space-y-4">
       <EngagementBilling clientId={clientId} intakeId={workspace} />
-      <EngagementMilestones clientId={clientId} intakeId={workspace} />
+      <EngagementMilestones specifications={specifications} clientId={clientId} intakeId={workspace} />
     </div>}
   </section>;
 }

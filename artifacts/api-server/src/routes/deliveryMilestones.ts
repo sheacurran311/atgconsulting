@@ -1,3 +1,4 @@
+import { specificationRef } from "../lib/workflowRegistry";
 import { Router } from "express";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
@@ -13,9 +14,11 @@ const milestoneSchema = z.object({
 const assignment = z.object({
   consultationId: z.string().min(1).max(100), owner: z.enum(["CLIENT", "ADMIN"]), dueAt: z.string().date(),
   clientVisible: z.boolean(), done: z.boolean(), evidenceReference: z.string().trim().max(500),
+  workflow: z.object({reference: specificationRef, stage: z.enum(["specified", "validated-template", "installed", "production-tested"])}).strict().nullable().optional(),
   expectedUpdatedAt: z.string().datetime().nullable(),
 }).strict().refine(item => !item.done || !!item.evidenceReference, "Completed milestones require verification evidence.");
 const action = {id: true, consultationId: true, owner: true, done: true, dueAt: true,
+  specificationId: true, specificationVersion: true, specificationStage: true,
   clientVisible: true, evidenceReference: true, updatedAt: true, sourceMilestoneKey: true} as const;
 
 type Database = Pick<Prisma.TransactionClient, "discoveryIntake" | "discoveryProposal" | "consultation" | "actionItem">;
@@ -66,7 +69,12 @@ export function createDeliveryMilestonesRouter(auth = [withUser, requireAdmin]) 
         const sourceMilestoneKey = accepted.id + ":" + milestone.sequence;
         const item = await db.actionItem.findUnique({where: {sourceMilestoneKey}});
         if ((item?.updatedAt?.toISOString() ?? null) !== input.data.expectedUpdatedAt) return "stale";
+        const workflow = input.data.workflow;
+        const stage = workflow === undefined ? item?.specificationStage : workflow?.stage;
+        if (stage && stage !== "specified" && !input.data.evidenceReference) return "evidence";
         const data = {
+          ...(workflow === undefined ? {} : {specificationId: workflow?.reference.id ?? null,
+            specificationVersion: workflow?.reference.version ?? null, specificationStage: workflow?.stage ?? null}),
           consultationId: input.data.consultationId, owner: input.data.owner, done: input.data.done,
           clientVisible: input.data.clientVisible, evidenceReference: input.data.evidenceReference || null,
           dueAt: new Date(input.data.dueAt + "T00:00:00.000Z"),
@@ -75,6 +83,7 @@ export function createDeliveryMilestonesRouter(auth = [withUser, requireAdmin]) 
           data: {...data, sourceMilestoneKey, text: (milestone.title + " · " + milestone.deliverable).slice(0, 500)}, select: action,
         });
       }, {isolationLevel: Prisma.TransactionIsolationLevel.Serializable});
+      if (result === "evidence") {res.status(422).json({error: "Record private evidence for the selected verification stage."}); return;}
       if (result === "missing") {res.status(404).json({error: "An accepted milestone and a consultation for this client are required."}); return;}
       if (result === "stale") {res.status(409).json({error: "This assignment changed. Reload before saving."}); return;}
       await audit({actorUserId: actor.id, action: "DELIVERY_MILESTONE_ASSIGNED", entity: "ActionItem", entityId: result.id,

@@ -1,12 +1,14 @@
+import type { CatalogOptions } from "./SpecificationPicker";
 import { useEffect, useState } from "react";
 import { adminJson } from "@/lib/adminWork";
 import { card, formGrid, SelectField, TextField } from "./EngagementFields";
 
 type Consultation = {id: string; title: string};
 type Assignment = {consultationId: string; owner: "CLIENT" | "ADMIN"; dueAt: string | null; clientVisible: boolean;
+  specificationId?: string | null; specificationStage?: string | null;
   done: boolean; evidenceReference: string | null; updatedAt: string | null};
 type Milestone = {sequence: number; title: string; deliverable: string; assignment: Assignment | null};
-export default function EngagementMilestones({clientId, intakeId}: {clientId: string; intakeId: string}) {
+export default function EngagementMilestones({clientId, intakeId, specifications}: {specifications: CatalogOptions; clientId: string; intakeId: string}) {
   const [data, setData] = useState<{milestones: Milestone[]; consultations: Consultation[]}>();
   const [error, setError] = useState("");
   const path = "/api/admin/clients/" + encodeURIComponent(clientId) + "/discovery/" + encodeURIComponent(intakeId) + "/delivery";
@@ -21,11 +23,11 @@ export default function EngagementMilestones({clientId, intakeId}: {clientId: st
     {error && <p role="alert" className="text-sm">{error}</p>}
     {data && (data.milestones.length === 0 ? <p className="text-sm">Milestones appear here after the client accepts a proposal with a delivery plan.</p> :
       data.consultations.length === 0 ? <p className="text-sm">Create a consultation for this client before assigning a milestone.</p> :
-      data.milestones.map(item => <MilestoneEditor key={item.sequence} path={path + "/" + item.sequence} item={item} consultations={data.consultations} />))}
+      data.milestones.map(item => <MilestoneEditor specifications={specifications} key={item.sequence} path={path + "/" + item.sequence} item={item} consultations={data.consultations} />))}
   </section>;
 }
 
-function MilestoneEditor({path, item, consultations}: {path: string; item: Milestone; consultations: Consultation[]}) {
+function MilestoneEditor({path, item, consultations, specifications}: {specifications: CatalogOptions; path: string; item: Milestone; consultations: Consultation[]}) {
   const [value, setValue] = useState<Assignment>(item.assignment ?? {
     consultationId: "", owner: "ADMIN", dueAt: "", clientVisible: false, done: false, evidenceReference: "", updatedAt: null,
   });
@@ -35,6 +37,12 @@ function MilestoneEditor({path, item, consultations}: {path: string; item: Miles
     <summary className="cursor-pointer break-words font-semibold">{item.title}{value.updatedAt && (value.done ? " · Complete" : " · Assigned")}</summary>
     <p className="break-words text-sm">{item.deliverable}</p>
     <div className={formGrid}>
+      <SelectField label="Delivery workflow specification" value={value.specificationId ?? ""}
+        choices={[{value: "", label: "No specification selected"}, ...specifications.map(spec => ({value: spec.id, label: spec.title}))]}
+        onChange={specificationId => setValue({...value, specificationId, specificationStage: "specified", evidenceReference: ""})} />
+      {value.specificationId && <SelectField label="Verification stage" value={value.specificationStage ?? "specified"}
+        choices={["specified", "validated-template", "installed", "production-tested"].map(stage => ({value: stage, label: stage}))}
+        onChange={specificationStage => setValue({...value, specificationStage, evidenceReference: ""})} />}
       <SelectField label="Consultation" value={value.consultationId}
         choices={[{value: "", label: "Choose consultation"}, ...consultations.map(row => ({value: row.id, label: row.title}))]}
         onChange={consultationId => setValue({...value, consultationId})} />
@@ -52,13 +60,14 @@ function MilestoneEditor({path, item, consultations}: {path: string; item: Miles
         setBusy(true);
         setNotice("");
         try {
-          const {updatedAt, ...data} = value;
+          const {consultationId, owner, dueAt, clientVisible, done, evidenceReference, updatedAt, specificationId, specificationStage} = value;
           const result = await adminJson<Assignment>(path, {
             method: "PUT", headers: {"Content-Type": "application/json"},
-            body: JSON.stringify({...data, dueAt: data.dueAt?.slice(0, 10), evidenceReference: data.evidenceReference ?? "", expectedUpdatedAt: updatedAt}),
+            body: JSON.stringify({consultationId, owner, clientVisible, done, dueAt: dueAt?.slice(0, 10), evidenceReference: evidenceReference ?? "", expectedUpdatedAt: updatedAt,
+              workflow: specificationId ? {reference: {id: specificationId, version: 1}, stage: specificationStage ?? "specified"} : null}),
           });
           setValue({consultationId: result.consultationId, owner: result.owner, dueAt: result.dueAt, clientVisible: result.clientVisible,
-            done: result.done, evidenceReference: result.evidenceReference, updatedAt: result.updatedAt});
+            specificationId: result.specificationId, specificationStage: result.specificationStage, done: result.done, evidenceReference: result.evidenceReference, updatedAt: result.updatedAt});
           setNotice("Milestone assignment saved.");
         } catch (err) {setNotice(err instanceof Error ? err.message : "Could not save the assignment.");}
         finally {setBusy(false);}

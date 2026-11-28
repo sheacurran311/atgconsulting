@@ -194,6 +194,9 @@ model ActionItem {
   done           Boolean      @default(false)
   dueAt          DateTime?
   sourceMilestoneKey String? @unique
+  specificationId String?
+  specificationVersion Int?
+  specificationStage String?
   clientVisible Boolean @default(true)
   evidenceReference String?
   updatedAt DateTime? @updatedAt
