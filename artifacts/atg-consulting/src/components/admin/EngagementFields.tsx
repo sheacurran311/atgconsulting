@@ -28,7 +28,7 @@ export function NumericField({label, value, onChange, currency, min = 0}: {
 export function SelectField<T extends string>({label, value, choices, onChange}: {
   label: string; value: T; choices: {value: T; label: string}[]; onChange: (value: T) => void;
 }) {
-  return <Field label={label}><select className={fieldClass} value={value}
+  return <Field label={label}><select aria-label={label} className={fieldClass} value={value}
     onChange={event => {const choice = choices.find(item => item.value === event.target.value); if (choice) onChange(choice.value);}}>
     {choices.map(choice => <option value={choice.value} key={choice.value}>{choice.label}</option>)}
   </select></Field>;

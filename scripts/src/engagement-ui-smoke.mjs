@@ -1,3 +1,4 @@
+import { workflowSpecifications } from "../../artifacts/api-server/src/lib/workflowSpecifications.ts";
 import { kpiRegistry, readinessLevels, readinessRubric } from "../../artifacts/api-server/src/lib/engagementMeasurement.ts";
 import { transformationServices } from "../../artifacts/api-server/src/lib/transformationServices.ts";
 import assert from "node:assert/strict";
@@ -81,7 +82,7 @@ try {
       if (url.pathname === "/api/account" || url.pathname === "/api/client/me") return json({...account, role: clientView ? "CLIENT" : "ADMIN", isAdmin: !clientView});
       if (url.pathname === "/api/admin/clients/client-a") return json(client);
       if (url.pathname === "/api/admin/clients/client-a/prep") return json({});
-      if (url.pathname === base) return json({intakes: [{id: "intake-a", status: "reviewed", createdAt: "2026-11-20T15:00:00.000Z", engagementId: null}]});
+      if (url.pathname === base) return json({workflowSpecifications, intakes: [{id: "intake-a", status: "reviewed", createdAt: "2026-11-20T15:00:00.000Z", engagementId: null}]});
       if ([base + "/unlinked", base + "/intake-a"].includes(url.pathname)) return json({records: [draft, readinessDraft].filter(Boolean), source: null, measurement, contextVersion: 2});
       if (url.pathname === base + "/unlinked/readiness" && method === "PUT") {
         const data = route.request().postDataJSON();
@@ -122,6 +123,17 @@ try {
     const noOverflow = async () => assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true,
       "Horizontal overflow at " + viewport.width);
     await page.goto("https://fixture.example.invalid/admin/clients/client-a/engagement");
+    await page.getByText("Workflow implementation specifications", {exact: true}).click();
+    await page.getByLabel("Specification service").selectOption("voice-ai");
+    await page.getByLabel("Readiness prerequisite").selectOption("Inbound pilot only");
+    await page.getByLabel("Implementation difficulty").selectOption("M");
+    await page.getByLabel("Industry", {exact: true}).selectOption("Home services with named dispatcher or answering owner");
+    await page.getByLabel("Search specification, industry or sizing").fill("observe-inbound-routing-pilot");
+    await page.getByText("1 of " + workflowSpecifications.length + " specifications", {exact: true}).waitFor();
+    await page.locator("summary").filter({hasText: "Review an authorized inbound routing pilot"}).click();
+    await page.getByText("Synthetic calls route correctly", {exact: false}).waitFor();
+    await noOverflow();
+    await page.getByText("Workflow implementation specifications", {exact: true}).click();
     await page.getByLabel("Engagement name").fill("Fixture estimate");
     await page.getByLabel("ATG internal hourly cost (USD)").fill("35");
     await page.getByLabel("Workstream name").fill("Workflow setup");
