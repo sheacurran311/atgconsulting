@@ -99,6 +99,7 @@ try {
       }
       if (url.pathname === base + "/unlinked/estimate" && method === "PUT") {
         const data = route.request().postDataJSON();
+        assert.deepEqual(data.content.input.workstreams[0].specification, {id: "route-service-estimates", version: 1});
         assert.equal(data.content.input.additionalHourlyCents, 10000);
         const empty = {feeCents: 0, costCents: 0, includedHours: 0, contributionCents: 0, marginPercent: null, effectiveHourlyCents: null};
         draft = {kind: "estimate", version: 1, status: "draft", period: "", content: data.content,
@@ -136,6 +137,8 @@ try {
     await page.getByText("Workflow implementation specifications", {exact: true}).click();
     await page.getByLabel("Engagement name").fill("Fixture estimate");
     await page.getByLabel("ATG internal hourly cost (USD)").fill("35");
+    await page.getByLabel("Service", {exact: true}).selectOption("workflow-engineering");
+    await page.getByLabel("Workflow specification", {exact: true}).selectOption("route-service-estimates");
     await page.getByLabel("Workstream name").fill("Workflow setup");
     await page.getByRole("button", {name: "Save draft revision"}).click();
     await page.getByText("Draft revision saved.").waitFor();
@@ -150,6 +153,9 @@ try {
     await noOverflow();
     await page.getByRole("button", {name: "Opportunities", exact: true}).click();
     await page.getByLabel("Opportunity service").selectOption("workflow-engineering");
+    await page.getByLabel("Workflow specification", {exact: true}).selectOption("route-service-estimates");
+    await page.getByLabel("Opportunity service").selectOption("ai-readiness");
+    assert.equal(await page.getByLabel("Workflow specification", {exact: true}).inputValue(), "");
     await page.getByLabel("Evidence confidence (10%) score").waitFor();
     await page.getByRole("button", {name: "Value Measurement Plan", exact: true}).click();
     await page.getByRole("button", {name: "Add KPI", exact: true}).click();
