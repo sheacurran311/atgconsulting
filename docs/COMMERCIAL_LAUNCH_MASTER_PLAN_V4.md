@@ -2,15 +2,15 @@
 
 The [R4 phase-gated implementation protocol](qa/ATG_R4_PHASE_GATED_IMPLEMENTATION.md) and [phase execution ledger](qa/ATG_R4_PHASE_EXECUTION_LEDGER.md) are mandatory execution instructions. The original commercial roadmap below remains the scope authority and historical workstream reference; its dates and phase ordering are superseded by the R4 product phases. Complete every applicable phase acceptance criterion, including UI, tests, security and evidence; update this master plan and the canonical reconciliation before advancing. Continue automatically until all product gates pass; external staging/provider/owner gates are tracked separately. The next session resumes the first unpassed phase. No outreach, production deployment or main merge is authorized.
 
-Catalog commit `6194067` contains 100 versioned procedures across 12 services and maps all 50 sizing references. [Catalog CI](https://github.com/sheacurran311/atgconsulting/actions/runs/46190006542) passed. Commit `7e6859f` binds the opportunity and estimate editors to service-matched revisions. Commit `afa33a0` adds private verification stages and evidence to accepted delivery milestones. The P1 gate remains open pending selection, privacy and migration verification.
+P1 passed on `cbafbf3`. [P1 checkpoint](qa/checkpoints/P1.md). P2 begins with service-specific discovery and review-source history.
 
 ## R4 phase status
 
 | Phase | Product gate | Status |
 |---|---|---|
 | P0 | Conflict reconciliation and baseline | PRODUCT_GATE_PASSED at 51091b8. Linux and CI each passed 285 API tests and both responsive suites. [Evidence](qa/checkpoints/P0.md) |
-| P1 | Catalog and specifications | IN_PROGRESS. P1-01 catalog coverage, P1-02 admin filters implemented, CI verification pending, P1-03 engagement selection |
-| P2 | Commercial and delivery identity | OPEN |
+| P1 | Catalog and specifications | PRODUCT_GATE_PASSED at cbafbf3 |
+| P2 | Commercial and delivery identity | IN_PROGRESS |
 | P3 | Value realization and SLA | OPEN |
 | P4 | Managed delivery and fractional leadership | OPEN |
 | P5 | Founder operations | OPEN |
