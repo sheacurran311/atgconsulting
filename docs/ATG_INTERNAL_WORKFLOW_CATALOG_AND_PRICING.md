@@ -57,7 +57,7 @@ A bundle theme is **not** a promise to include every referenced workflow. Select
 
 ## A. Fifty candidate workflows
 
-These records are sizing references. The [implementation specifications](../artifacts/api-server/src/lib/workflowSpecifications.ts) add 12 versioned delivery specifications, one per service, to the admin engagement workspace. The specifications link the approved procedure, permission boundary, test cases, rollback and KPI to existing recipe, template and Guided candidates. Validate client installation and production behavior separately. Further distinct specifications remain in scope.
+These records are sizing references. The [implementation specifications](../artifacts/api-server/src/lib/workflowSpecifications.ts) add 100 versioned delivery specifications covering 12 services and all 50 sizing references, to the admin engagement workspace. The specifications link the approved procedure, permission boundary, test cases, rollback and KPI to existing recipe, template and Guided candidates. Validate client installation and production behavior separately.
 
 | # | Area | Workflow deliverable | Difficulty | Baseline implementation hours | Potential support | Primary complexity / QA trigger |
 | --- | --- | --- | --- | --- | --- | --- |
