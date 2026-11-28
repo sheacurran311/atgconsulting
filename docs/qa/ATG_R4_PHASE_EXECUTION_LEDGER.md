@@ -25,6 +25,8 @@ Starting R3 head: 058acf3fce082f4c1531e5f286ef61eeea7458f3. Main after PR80: 61d
 | P1-02 | R3-06 / W12 | Search, filter and inspect procedures by service, industry, difficulty and readiness | CI_VERIFIED | Admin engagement workspace | Pending | Combined filter regression in scripts/src/engagement-ui-smoke.mjs at three widths. CI passed. | None |
 | P1-03 | R3-06 / W12 | Select correct specification revision for opportunity, estimate and delivery, limit client brief to approved scope | CI_VERIFIED | Existing engagement and milestone routes | 7e6859f, afa33a0 | Validate reference, tenant, stale version and visibility | None |
 
+P2 progress at `de09772`. The private fit-call worksheet covers all 12 services, stores exact source revisions, and retains revision history. Readiness and opportunity reviews support linked completed fit calls and 30/90/180-day reassessments. Estimate workstreams have stable IDs and can reference reviewed opportunities. [Full CI passed](https://github.com/sheacurran311/atgconsulting/actions/runs/46191148371). P2 remains open. Next is binding estimate workstream IDs to accepted milestones and measurement entries. Pricing and SOW acceptance criteria remain outstanding.
+
 P2 active tasks
 
 - P2-01: Service-specific discovery and readiness/opportunity evidence history (R3-01).
