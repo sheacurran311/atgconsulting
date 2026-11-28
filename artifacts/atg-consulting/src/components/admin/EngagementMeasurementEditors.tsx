@@ -28,10 +28,33 @@ function Score({label, description, value, change}: {label: string; description?
   </fieldset>;
 }
 
-export function ReadinessEditor({value, change, config}: {value: ReadinessReview; change: (value: ReadinessReview) => void; config: MeasurementConfig}) {
+type ReviewFields = Pick<ReadinessReview, "sourceFitCall" | "reassessment">;
+type ReviewSource = NonNullable<ReviewFields["sourceFitCall"]>;
+function ReviewEvidenceFields({value,source,change}: {value:ReviewFields;source?:ReviewSource|null;change:(fields:ReviewFields)=>void}) {
+  const current=value.sourceFitCall;
+  const options=[{value:"",label:"No linked fit call"}];
+  for (const ref of [current,source]) {
+    if (ref && !options.some(option=>option.value===String(ref.revision))) options.push({value:String(ref.revision),label:"Fit call revision "+ref.revision});
+  }
+  const followup=value.reassessment;
+  const next=followup ? new Date(followup.reviewedOn+"T00:00:00Z") : null;
+  if(next && followup) next.setUTCDate(next.getUTCDate()+followup.cadenceDays);
+  return <div className={formGrid}>
+    <SelectField label="Reviewed discovery source" value={String(current?.revision ?? "")} choices={options}
+      onChange={id=>change({sourceFitCall:id ? [current,source].find(ref=>String(ref?.revision)===id) ?? undefined : undefined})}/>
+    <TextField label="Review date" type="date" value={followup?.reviewedOn ?? ""}
+      onChange={reviewedOn=>change({reassessment:reviewedOn ? {reviewedOn,cadenceDays:followup?.cadenceDays ?? 90} : undefined})}/>
+    {followup && <SelectField label="Reassessment interval" value={String(followup.cadenceDays)}
+      choices={[30,90,180].map(days=>({value:String(days),label:days+" days"}))}
+      onChange={id=>change({reassessment:{...followup,cadenceDays:Number(id) as 30|90|180}})}/>}
+    {next && Number.isFinite(next.getTime()) && <p>Next review due {next.toISOString().slice(0,10)}</p>}
+  </div>;
+}
+export function ReadinessEditor({value, change, config,source}: {source?:ReviewSource|null;value: ReadinessReview; change: (value: ReadinessReview) => void; config: MeasurementConfig}) {
   const known = dimensions.filter(key => value.scores[key].score !== null).length;
   return <div className="space-y-4">
     <div className={card}>
+      <ReviewEvidenceFields value={value} source={source} change={fields=>change({...value,...fields})}/>
       <TextField label="Assessment title" value={value.title} onChange={title => change({...value, title})} />
       <p role="status">{known} of 6 dimensions assessed. The overall score requires evidence for all six.</p>
       <details><summary className="cursor-pointer font-semibold">Scoring rubric</summary>
@@ -59,10 +82,11 @@ export function ReadinessEditor({value, change, config}: {value: ReadinessReview
   </div>;
 }
 
-export function OpportunityEditor({value, change, config, lockedService, specifications}: {value: OpportunityReview; change: (value: OpportunityReview) => void;
+export function OpportunityEditor({value, change, config, lockedService, specifications,source}: {source?:ReviewSource|null;value: OpportunityReview; change: (value: OpportunityReview) => void;
   specifications: CatalogOptions; config: MeasurementConfig; lockedService: boolean}) {
   return <div className="space-y-4">
     <div className={card}>
+      <ReviewEvidenceFields value={value} source={source} change={fields=>change({...value,...fields})}/>
       <TextField label="Opportunity title" value={value.title} onChange={title => change({...value, title})} />
       {lockedService ? <p className="text-sm">Service · {config.services.find(service => service.id === value.scores.serviceId)?.name}</p>
         : <SelectField label="Opportunity service" value={value.scores.serviceId}

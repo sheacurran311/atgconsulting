@@ -26,7 +26,12 @@ export const readinessLevels = [
   "Evidence shows routine monitoring, review and improvement",
 ] as const;
 
+const reviewEvidence = {
+  sourceFitCall: z.object({id: title, revision: z.number().int().positive()}).strict().optional(),
+  reassessment: z.object({reviewedOn: date, cadenceDays: z.union([z.literal(30),z.literal(90),z.literal(180)])}).strict().optional(),
+};
 export const ReadinessReview = z.object({
+  ...reviewEvidence,
   period: assessmentMonth,
   title,
   scores: ReadinessSchema,
@@ -36,6 +41,7 @@ export const ReadinessReview = z.object({
 export type ReadinessReview = z.infer<typeof ReadinessReview>;
 
 export const OpportunityReview = z.object({
+  ...reviewEvidence,
   specification: specificationRef.optional(),
   reference: assessmentReference,
   title,

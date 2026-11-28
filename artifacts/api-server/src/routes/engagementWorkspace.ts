@@ -101,7 +101,8 @@ function clientRecord(row: Parameters<typeof record>[0]) {
   if (row.kind !== "readiness") return record(row);
   const summary = ReadinessReview.parse(JSON.parse(row.content));
   const scores = Object.fromEntries(Object.entries(summary.scores).map(([key, dimension]) => [key, {...dimension, evidence: ""}]));
-  return {...record(row), content: {...summary, scores}};
+  return {...record(row), content: {title: summary.title, period: summary.period, summary: summary.summary,
+    recommendations: summary.recommendations, scores}};
 }
 
 async function approvedFinancialEntries(db: Database, scope: Workspace) {
@@ -208,6 +209,12 @@ export function createEngagementWorkspaceRouter(
     const outcome = await transaction(scope.clientId, async db => {
       if (!await belongs(db, scope)) return "missing";
       let savedContent = content.data;
+      if ("sourceFitCall" in content.data && content.data.sourceFitCall) {
+        const ref=content.data.sourceFitCall;
+        const snapshot=await db.fitCallRevision.findFirst({where:{fitCallId:ref.id,revision:ref.revision,
+          fitCall:{discoveryIntakeId:scope.workspace,intake:{clientId:scope.clientId}}},select:{revision:true}});
+        if (!snapshot) return "stale";
+      }
       if (kind.data === "estimate") {
         const estimate = SavedEstimate.parse(content.data);
         const intake = await intakeSource(db, scope);

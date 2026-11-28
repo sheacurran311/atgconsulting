@@ -197,8 +197,8 @@ function Editor({kind, period, record, source, url, clientId, catalog, specifica
       {source?.source.fitCall && " Linked fit-call revision " + source.source.fitCall.revision + "."}
     </p>}
     {kind === "financial" && <EngagementFinancialEditor entry={financial} onChange={setFinancial} existing={!!record} />}
-    {kind === "readiness" && config && <ReadinessEditor value={readiness} change={setReadiness} config={config} />}
-    {kind === "opportunity" && config && <OpportunityEditor specifications={specifications} value={opportunity} change={setOpportunity} config={config} lockedService={!!record} />}
+    {kind === "readiness" && config && <ReadinessEditor source={source?.source.fitCall} value={readiness} change={setReadiness} config={config} />}
+    {kind === "opportunity" && config && <OpportunityEditor source={source?.source.fitCall} specifications={specifications} value={opportunity} change={setOpportunity} config={config} lockedService={!!record} />}
     {kind === "measurement" && config && <MeasurementEditor value={measurement} change={setMeasurement} config={config} />}
     {kind === "estimate" && <EngagementEstimateEditor value={estimate} onChange={setEstimate} slaVersion={latestSlaVersion} source={source} specifications={specifications} catalog={catalog}
       saved={record?.kind === "estimate" ? record : undefined} busy={busy} dirty={dirty} copyQuote={installments => {
