@@ -946,6 +946,15 @@ router.get("/admin/discovery/:id/fit-call", withUser, requireAdmin, async (req, 
   });
 });
 
+router.get("/admin/discovery/:id/fit-call/revisions/:revision",withUser,requireAdmin,async(req,res)=>{
+  res.setHeader("Cache-Control","private, no-store");
+  const revision=z.coerce.number().int().positive().safeParse(req.params.revision);
+  if(!revision.success){res.status(422).json({error:"Invalid revision."});return;}
+  const row=await prisma.fitCallRevision.findFirst({where:{fitCall:{discoveryIntakeId:String(req.params.id)},revision:revision.data}});
+  if(!row){res.status(404).json({error:"This fit-call revision is unavailable."});return;}
+  res.json({revision:row.revision,status:row.status,recordedAt:row.recordedAt,answers:parseFitCallAnswers(row.answersJson),
+    secondaryDiscovery:readSecondaryDiscovery(row.answersJson)});
+});
 router.put("/admin/discovery/:id/fit-call", withUser, requireAdmin, async(req,res)=>{
   res.setHeader("Cache-Control","private, no-store");
   const parsed=FitCallSave.safeParse(req.body);
@@ -973,21 +982,27 @@ router.put("/admin/discovery/:id/fit-call", withUser, requireAdmin, async(req,re
   const secondaryDiscovery = parsed.data.secondaryDiscovery ?? readSecondaryDiscovery(existing?.answersJson);
   const data={answersJson:JSON.stringify({...parsed.data.answers,secondaryDiscovery}),status:parsed.data.status,
     completedAt:parsed.data.status==="completed"?new Date():null};
-  let updated;
-  if(existing){
-    const result=await prisma.fitCallOutcome.updateMany({
-      where:{id:existing.id,revision:existing.revision},
-      data:{...data,revision:{increment:1}},
-    });
-    if(result.count!==1){res.status(409).json({error:"Fit call changed. Reload."});return;}
-    updated=await prisma.fitCallOutcome.findUniqueOrThrow({where:{id:existing.id}});
-  }else{
-    if(parsed.data.expectedRevision!==0){res.status(409).json({error:"Fit call revision mismatch."});return;}
-    try {updated=await prisma.fitCallOutcome.create({
-      data:{discoveryIntakeId:intake.id,...data,revision:1},
-    });}catch{res.status(409).json({error:"Fit call was created concurrently. Reload."});return;}
-  }
   const actor=(req as AuthedRequest).atgUser!;
+  const updated=await prisma.$transaction(async db=>{
+    const approvedNow=await db.discoveryProposal.findUnique({where:{discoveryIntakeId:intake.id},select:{status:true}});
+    if(approvedNow && approvedNow.status!=="draft") return null;
+    if(existing){
+      const changed=await db.fitCallOutcome.updateMany({where:{id:existing.id,revision:existing.revision},
+        data:{...data,revision:{increment:1}}});
+      if(changed.count!==1) return null;
+      await db.fitCallRevision.createMany({data:[{fitCallId:existing.id,revision:existing.revision,
+        status:existing.status,answersJson:existing.answersJson,recordedAt:existing.updatedAt}],skipDuplicates:true});
+    }
+    const next=existing ? await db.fitCallOutcome.findUniqueOrThrow({where:{id:existing.id}}) :
+      await db.fitCallOutcome.create({data:{discoveryIntakeId:intake.id,...data,revision:1}});
+    await db.fitCallRevision.create({data:{fitCallId:next.id,revision:next.revision,answersJson:next.answersJson,
+      status:next.status,recordedAt:next.updatedAt,actorUserId:actor.id}});
+    return next;
+  },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable}).catch(error=>{
+    if(error instanceof Prisma.PrismaClientKnownRequestError && ["P2002","P2034"].includes(error.code)) return null;
+    throw error;
+  });
+  if(!updated){res.status(409).json({error:"Fit call or proposal changed. Reload before saving."});return;}
   await audit({actorUserId:actor.id,action:updated.status==="completed"?"FIT_CALL_COMPLETED":"FIT_CALL_DRAFT_SAVED",
     entity:"DiscoveryIntake",entityId:intake.id,meta:{revision:updated.revision},ip:req.ip});
   res.json({agenda:fitCallAgenda(intake.answers,parseFitCallAnswers(updated.answersJson)),status:updated.status,revision:updated.revision,
