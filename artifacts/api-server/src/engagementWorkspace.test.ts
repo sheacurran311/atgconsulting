@@ -34,6 +34,18 @@ const value = {
   actualCostCents: null, actualCostEvidence: null,
 } as const;
 
+test("estimate selections bind an existing workflow version to its owning service", () => {
+  const specification = {id: "route-service-estimates", version: 1};
+  const parse = (ref: typeof specification, serviceId: string | null = line.serviceId) =>
+    EstimateInput.safeParse({...estimate, workstreams: [{...line, serviceId, specification: ref}]});
+  assert.ok(parse(specification).success);
+  assert.ok(!parse(specification, "voice-ai").success);
+  assert.ok(!parse(specification, null).success);
+  assert.ok(!parse({...specification, version: 2}).success);
+  assert.ok(!parse({...specification, id: "unknown-workflow"}).success);
+  assert.ok(EstimateInput.safeParse(estimate).success);
+});
+
 test("workspace prices quantities, support, overrides and term without reusing client ROI", () => {
   const input = EstimateInput.parse(estimate);
   const priced = priceEngagement(input);
