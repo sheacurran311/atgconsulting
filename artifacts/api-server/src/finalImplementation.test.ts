@@ -228,13 +228,20 @@ test("PostgreSQL revision routes keep published evidence private and enforce imm
   const client = (mode = "client") => api.get("/client/engagement-workspace").set("x-fixture", mode);
   const suppressionHost = prefix + ".example.invalid";
   try {
-    const original = {title: "Readiness", period: "2026-10", scores, summary: "Reviewed client findings", recommendations: []};
+    const call = await prisma.fitCallOutcome.create({data:{discoveryIntakeId:intake.id,revision:2,status:"completed",
+      snapshots:{create:[{revision:1,answersJson:"{}",status:"draft",recordedAt:new Date()},
+        {revision:2,answersJson:"{}",status:"completed",recordedAt:new Date()}]}}});
+    const original = {sourceFitCall:{id:call.id,revision:2},reassessment:{reviewedOn:"2026-11-01",cadenceDays:90},title: "Readiness", period: "2026-10", scores, summary: "Reviewed client findings", recommendations: []};
+    for(const sourceFitCall of [{id:call.id,revision:3},{id:call.id,revision:1},{id:"unrelated-call",revision:2}]){
+      assert.equal((await save("readiness",{...original,sourceFitCall})).status,409);
+    }
     assert.equal((await save("readiness", original)).status, 201);
     assert.equal((await publish("readiness", original.period)).status, 201);
     assert.equal((await save("readiness", {...original, summary: "Updated" }, 2)).status, 201);
     assert.equal((await publish("readiness", original.period, 3)).status, 201);
     const visible = (await client()).body;
     assert.equal(visible.readinessBaselines[0].version, 2);
+    assert.doesNotMatch(JSON.stringify(visible.readinessBaselines),/sourceFitCall|reassessment/);
     assert.equal(visible.records[0].version, 4);
     assert.ok(!JSON.stringify(visible).includes("confidential reference"));
     assert.equal((await client("other")).body.records.length, 0);

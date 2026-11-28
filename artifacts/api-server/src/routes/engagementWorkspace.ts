@@ -211,7 +211,7 @@ export function createEngagementWorkspaceRouter(
       let savedContent = content.data;
       if ("sourceFitCall" in content.data && content.data.sourceFitCall) {
         const ref=content.data.sourceFitCall;
-        const snapshot=await db.fitCallRevision.findFirst({where:{fitCallId:ref.id,revision:ref.revision,
+        const snapshot=await db.fitCallRevision.findFirst({where:{fitCallId:ref.id,revision:ref.revision,status:"completed",
           fitCall:{discoveryIntakeId:scope.workspace,intake:{clientId:scope.clientId}}},select:{revision:true}});
         if (!snapshot) return "stale";
       }
