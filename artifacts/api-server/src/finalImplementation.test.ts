@@ -6,7 +6,7 @@ import express, { type RequestHandler } from "express";
 import request from "supertest";
 import { emptyBusinessContext } from "./lib/businessContext";
 import { opportunity, readiness } from "./lib/consultingIntelligence";
-import { forecast, ForecastInput, kpiRegistry, MeasurementPlan } from "./lib/engagementMeasurement";
+import { forecast, ForecastInput, kpiRegistry, MeasurementPlan, OpportunityReview } from "./lib/engagementMeasurement";
 import { FinancialEntry, sharesFinancialSource, sumFinancialLedger } from "./lib/financialBenefitLedger";
 import { buildOperatingPlan, operatingGovernanceReasons, publishedOperatingPlan } from "./lib/operatingPlan";
 import { SlaIncident, slaTiming } from "./lib/slaClock";
@@ -37,9 +37,24 @@ test("readiness preserves unknown dimensions and opportunity governance override
   assert.equal(opportunity({...opportunityScores, impact: {score: 0, evidence: "Reviewed"}}, cleared("scope"), "scope").score, 70);
   assert.equal(opportunity(opportunityScores, {...cleared("scope"), accessReview: "blocked"}, "scope").priority, "blocked");
   assert.equal(opportunity({...opportunityScores, serviceId: "voice-ai"}, cleared("scope"), "scope").priority, "discovery");
+  assert.ok(transformationServices.every(service => kpiRegistry.some(kpi => kpi.serviceId === service.id)));
+});
+
+test("catalog procedures have complete controls, unique instructions and valid opportunity selections", () => {
   assert.equal(workflowSpecifications.length, 100);
   assert.equal(new Set(workflowSpecifications.map(spec => spec.sizingId)).size, 50);
-  assert.ok(transformationServices.every(service => kpiRegistry.some(kpi => kpi.serviceId === service.id)));
+  assert.equal(new Set(workflowSpecifications.map(spec => spec.steps.join("|"))).size, 100);
+  for (const spec of workflowSpecifications) {
+    assert.ok(Object.values(spec).every(value => typeof value !== "string" || value.trim()), spec.id);
+    assert.ok(spec.steps.length >= 3 && spec.tests.length >= 3, spec.id);
+    assert.ok(kpiRegistry.some(kpi => kpi.id === spec.kpi && kpi.serviceId === spec.serviceId), spec.id);
+  }
+  const input = {reference: "SERVICE-1", title: "Route estimates", scores: opportunityScores, validatedFacts: "", assumptions: "",
+    missingInformation: "", recommendation: "Verify dispatch ownership", adjustmentReason: ""};
+  const specification = {id: "route-service-estimates", version: 1};
+  assert.deepEqual(OpportunityReview.parse({...input, specification}).specification, specification);
+  assert.ok(!OpportunityReview.safeParse({...input, specification: {...specification, version: 2}}).success);
+  assert.ok(!OpportunityReview.safeParse({...input, specification: {...specification, id: "assess-digital-controls"}}).success);
 });
 
 const scenario = {reductionPercent: 50, adoptionPercent: 100, effectivenessPercent: 100, realizablePercent: 50,

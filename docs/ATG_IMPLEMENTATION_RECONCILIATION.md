@@ -4,6 +4,8 @@ Use the [phase-gated implementation protocol](qa/ATG_R4_PHASE_GATED_IMPLEMENTATI
 
 The [P0 checkpoint](qa/checkpoints/P0.md) records the reconciled tree, passing Linux replay and CI at 51091b8. P0 passed and P1 is active. Catalog filters now cover service, industry, difficulty and readiness. Use the phase ledger for the remaining catalog and delivery work. Track current phase decisions in the R4 ledger.
 
+Catalog commit `6194067` contains 100 versioned procedures across 12 services and maps all 50 sizing references. [Catalog CI](https://github.com/sheacurran311/atgconsulting/actions/runs/46190006542) passed. Commit `7e6859f` binds the opportunity and estimate editors to service-matched revisions. Commit `afa33a0` adds private verification stages and evidence to accepted delivery milestones. The P1 gate remains open pending selection, privacy and migration verification.
+
 # ATG Consulting implementation reconciliation
 
 November 26, 2026 · Feature branch `feat/ai-transformation-phase-1` · PR #81

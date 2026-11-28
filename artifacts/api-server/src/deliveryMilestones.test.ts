@@ -40,16 +40,25 @@ test("accepted milestones reuse existing actions with tenant limits and publicat
     await prisma.discoveryProposal.update({where: {id: proposal.id}, data: {acceptedAt: new Date()}});
     await request(app).put(path + "/1").set(admin).send({...payload, consultationId: otherMeeting!.id}).expect(404);
     await request(app).put(path + "/1").set(admin).send({...payload, done: true}).expect(422);
-    const created = await request(app).put(path + "/1").set(admin).send(payload).expect(200);
+    const reference = {id: "route-service-estimates", version: 1};
+    const workflow = {reference, stage: "installed"};
+    await request(app).put(path + "/1").set(admin).send({...payload, workflow}).expect(422);
+    await request(app).put(path + "/1").set(admin).send({...payload, workflow: {reference: {...reference, version: 2}, stage: "specified"}}).expect(422);
+    const created = await request(app).put(path + "/1").set(admin).send({...payload, workflow: {reference, stage: "specified"}}).expect(200);
     assert.equal((await request(app).get("/client/consultations/" + meeting!.id).set(client).expect(200)).body.actionItems.length, 0);
     await request(app).put(path + "/1").set(admin).send(payload).expect(409);
     const published = await request(app).put(path + "/1").set(admin).send({...payload, clientVisible: true, done: true,
-      evidenceReference: "private approval log", expectedUpdatedAt: created.body.updatedAt}).expect(200);
+      workflow, evidenceReference: "private approval log", expectedUpdatedAt: created.body.updatedAt}).expect(200);
+    assert.equal(published.body.specificationStage, "installed");
+    assert.equal(published.body.specificationId, reference.id);
+    const legacy = await request(app).put(path + "/1").set(admin).send({...payload, clientVisible: true, done: true,
+      evidenceReference: "private approval log", expectedUpdatedAt: published.body.updatedAt}).expect(200);
+    assert.equal(legacy.body.specificationStage, "installed");
     assert.equal(created.body.id, published.body.id);
     const visible = (await request(app).get("/client/consultations/" + meeting!.id).set(client).expect(200)).body.actionItems;
     assert.equal(visible[0].readOnly, true);
     assert.equal(visible[0].done, true);
-    assert.doesNotMatch(JSON.stringify(visible), /private approval log/);
+    assert.doesNotMatch(JSON.stringify(visible), /private approval log|specificationStage|specificationId|route-service-estimates/);
     await request(app).patch("/client/action-items/" + created.body.id).set(client).expect(409);
     await request(app).get("/client/consultations/" + meeting!.id).set("x-fixture", "other").expect(404);
   } finally {
