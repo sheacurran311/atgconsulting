@@ -6,7 +6,10 @@ type FitCallAnswers={
   processOwner:string;decisionMaker:string;budget:string;timing:string;pilot:string;
   successMetric:string;boundaries:string;clientDependencies:string;exclusions:string;nextStep:string;
 };
+type DiscoveryNotes = Record<string, {scope: string; access: string; acceptance: string}>;
 type FitCall={
+  discoveryTracks?: {id: string; name: string; questions: string[]}[];
+  secondaryDiscovery?: DiscoveryNotes;
   intakeId:string;status:"draft"|"completed";revision:number;answers:FitCallAnswers;completedAt:string|null;
   agenda:{prep:{priority:string;otherGoals:string[];known:{id:string;value:string}[];open:string[];tracks:{name:string;proposal:string;kickoff:string}[]};stages:Array<{minutes:string;title:string;outcome:string;questions:string[]}>;missingInformation:string[]};
 };
@@ -38,12 +41,14 @@ const required=new Set<keyof FitCallAnswers>(["priority","workflowExample","deci
 export default function FitCallPanel({intakeId,onCompleted,onRecordChange}:{intakeId:string;onCompleted?:()=>void;onRecordChange?:(value:{completed:boolean;revision:number})=>void}){
  const [record,setRecord]=useState<FitCall|null>(null);
  const [answers,setAnswers]=useState<FitCallAnswers|null>(null);
+ const [secondary,setSecondary]=useState<DiscoveryNotes>({});
+ const [track,setTrack]=useState("");
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false);
  const [error,setError]=useState(""),[notice,setNotice]=useState("");
  useEffect(()=>{
   let active=true;setRecord(null);setAnswers(null);setLoading(true);setError("");setNotice("");
   void adminJson<FitCall>(`/api/admin/discovery/${intakeId}/fit-call`)
-    .then(r=>{if(active){setRecord(r);setAnswers(r.answers);onRecordChange?.({completed:r.status==="completed",revision:r.revision});}})
+    .then(r=>{if(active){setRecord(r);setAnswers(r.answers);setSecondary(r.secondaryDiscovery ?? {});setTrack(Object.keys(r.secondaryDiscovery ?? {})[0] ?? "");onRecordChange?.({completed:r.status==="completed",revision:r.revision});}})
     .catch(e=>{if(active)setError(e instanceof Error?e.message:"Could not read fit call.");})
     .finally(()=>{if(active)setLoading(false);});
   return()=>{active=false;};
@@ -55,7 +60,7 @@ export default function FitCallPanel({intakeId,onCompleted,onRecordChange}:{inta
    const updated=await adminJson<Pick<FitCall,"agenda"|"status"|"revision"|"answers"|"completedAt">>(
     `/api/admin/discovery/${intakeId}/fit-call`,{
      method:"PUT",headers:{"Content-Type":"application/json"},
-     body:JSON.stringify({expectedRevision:record.revision,status,answers}),
+     body:JSON.stringify({expectedRevision:record.revision,status,answers,secondaryDiscovery:secondary}),
    });
    setRecord({...record,...updated});setAnswers(updated.answers);
    onRecordChange?.({completed:updated.status==="completed",revision:updated.revision});
@@ -93,6 +98,23 @@ export default function FitCallPanel({intakeId,onCompleted,onRecordChange}:{inta
        <ul className="list-disc pl-5 text-xs">{stage.questions.map((question,j)=><li key={j}>{question}</li>)}</ul>
       </div>)}</div>
    </details>
+   {!!record.discoveryTracks?.length && <fieldset className="space-y-3 border-t border-canvas-border pt-3">
+    <legend className="font-semibold">Service-specific discovery</legend>
+    <label className="block text-sm">Service to review
+      <select className="field-input w-full" value={track} onChange={event=>setTrack(event.target.value)}>
+        <option value="">Choose a service</option>
+        {record.discoveryTracks.map(service=><option key={service.id} value={service.id}>{service.name}{secondary[service.id] ? " (notes recorded)" : ""}</option>)}
+      </select>
+    </label>
+    {record.discoveryTracks.filter(service=>service.id===track).map(service=><div key={track} className="space-y-3">
+      {(["scope","access","acceptance"] as const).map((key,index)=><label key={key} className="block text-xs font-medium">
+        {service.questions[index]}<textarea className="field-input mt-1 w-full" rows={2} maxLength={1500}
+          disabled={record.status==="completed"||busy} value={secondary[track]?.[key] ?? ""}
+          onChange={event=>{const value=event.target.value;setSecondary(current=>({...current,
+            [track]:{...(current[track] ?? {scope:"",access:"",acceptance:""}),[key]:value}}));}} />
+      </label>)}
+    </div>)}
+   </fieldset>}
    {sections.map(section=><fieldset key={section.name} className="space-y-2 border-t border-canvas-border pt-3">
     <legend className="text-sm font-semibold">{section.name}</legend>
     {section.fields.map(field=><label key={field.key} className="block text-xs font-medium">

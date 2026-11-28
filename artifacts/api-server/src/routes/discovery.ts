@@ -53,7 +53,7 @@ import { sanitiseText, sanitiseShortText } from "../lib/sanitize";
 import { QUESTION_BANK, QUESTION_MAP, FALLBACK_ORDER } from "../lib/questionBank";
 import { getPainChips } from "../lib/catalogAI";
 import { isAiEnabled } from "../lib/grokClient";
-import { FitCallSave, parseFitCallAnswers, fitCallMissing, fitCallAgenda, fitCallPromptContext, proposalDeliveryPlan, type FitCallAnswersType } from "../lib/fitCall";
+import { discoveryTracks, readSecondaryDiscovery, FitCallSave, parseFitCallAnswers, fitCallMissing, fitCallAgenda, fitCallPromptContext, proposalDeliveryPlan, type FitCallAnswersType } from "../lib/fitCall";
 import { createATGProposalDoc } from "../lib/proposalDocs";
 import { preCallQuestions, assessmentStep, applicableAnswers, ALL_ASSESSMENT_QUESTIONS, ALL_ASSESSMENT_MAP } from "../lib/assessmentProfile";
 
@@ -940,6 +940,7 @@ router.get("/admin/discovery/:id/fit-call", withUser, requireAdmin, async (req, 
     status:record?.status??"draft",
     revision:record?.revision??0,
     answers:parseFitCallAnswers(record?.answersJson),
+    discoveryTracks, secondaryDiscovery:readSecondaryDiscovery(record?.answersJson),
     completedAt:record?.completedAt?.toISOString()??null,
     agenda:fitCallAgenda(intake.answers,parseFitCallAnswers(record?.answersJson)),
   });
@@ -969,7 +970,8 @@ router.put("/admin/discovery/:id/fit-call", withUser, requireAdmin, async(req,re
   if(approved&&approved.status!=="draft"){
     res.status(409).json({error:"Proposal is already approved. Do not change its source record."});return;
   }
-  const data={answersJson:JSON.stringify(parsed.data.answers),status:parsed.data.status,
+  const secondaryDiscovery = parsed.data.secondaryDiscovery ?? readSecondaryDiscovery(existing?.answersJson);
+  const data={answersJson:JSON.stringify({...parsed.data.answers,secondaryDiscovery}),status:parsed.data.status,
     completedAt:parsed.data.status==="completed"?new Date():null};
   let updated;
   if(existing){
@@ -989,7 +991,7 @@ router.put("/admin/discovery/:id/fit-call", withUser, requireAdmin, async(req,re
   await audit({actorUserId:actor.id,action:updated.status==="completed"?"FIT_CALL_COMPLETED":"FIT_CALL_DRAFT_SAVED",
     entity:"DiscoveryIntake",entityId:intake.id,meta:{revision:updated.revision},ip:req.ip});
   res.json({agenda:fitCallAgenda(intake.answers,parseFitCallAnswers(updated.answersJson)),status:updated.status,revision:updated.revision,
-    answers:parseFitCallAnswers(updated.answersJson),
+    answers:parseFitCallAnswers(updated.answersJson), secondaryDiscovery:readSecondaryDiscovery(updated.answersJson),
     completedAt:updated.completedAt?.toISOString()??null});
 });
 

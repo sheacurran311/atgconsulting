@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { FitCallAnswers, fitCallMissing, fitCallPromptContext, proposalDeliveryPlan } from "./lib/fitCall";
+import { discoveryTracks, readSecondaryDiscovery, parseFitCallAnswers, SecondaryDiscovery, FitCallAnswers, fitCallMissing, fitCallPromptContext, proposalDeliveryPlan } from "./lib/fitCall";
 
 const completed=FitCallAnswers.parse({
  priority:"Reduce slow quote follow-up",
@@ -73,4 +73,17 @@ test("a partly invalid milestone list cannot produce an approvable snapshot", ()
     const snapshot = proposalDeliveryPlan(JSON.stringify([valid, invalid]), "Scope", completed);
     assert.deepEqual(snapshot.milestones, []);
   }
+});
+
+test("service discovery preserves legacy fit calls and scopes private notes to the twelve services", () => {
+ const notes = {scope:"Nine cases", access:"Redacted log", acceptance:"All assigned to dispatch"};
+ const secondaryDiscovery = {"workflow-engineering":notes,"digital-transformation":notes};
+ const snapshot = JSON.stringify({...completed,secondaryDiscovery});
+ assert.deepEqual(parseFitCallAnswers(snapshot),completed);
+ assert.deepEqual(readSecondaryDiscovery(snapshot),secondaryDiscovery);
+ assert.deepEqual(readSecondaryDiscovery(JSON.stringify(completed)),{});
+ assert.ok(!SecondaryDiscovery.safeParse({"unknown-service":notes}).success);
+ assert.ok(!SecondaryDiscovery.safeParse({"voice-ai":{...notes,scope:"x".repeat(1501)}}).success);
+ assert.equal(discoveryTracks.length,12);
+ assert.equal(new Set(discoveryTracks.flatMap(track=>track.questions)).size,36);
 });

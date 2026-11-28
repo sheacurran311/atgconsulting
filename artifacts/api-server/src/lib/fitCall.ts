@@ -1,3 +1,5 @@
+import { discoveryQuestionsByService } from "./serviceDiscoveryQuestions";
+import { transformationServices } from "./transformationServices";
 import { firstCallPrep } from "./firstCallPrep";
 import { z } from "zod";
 import { buildConsultationBrief } from "./clientConsultationBrief";
@@ -20,10 +22,32 @@ export const FitCallAnswers = z.object({
   nextStep:z.string().trim().max(1500).default(""),
 }).strict();
 export type FitCallAnswersType=z.infer<typeof FitCallAnswers>;
+const discoveryNote = z.string().trim().max(1500);
+const serviceAnswers = z.object({scope: discoveryNote, access: discoveryNote, acceptance: discoveryNote}).strict();
+export const SecondaryDiscovery = z.record(z.string(), serviceAnswers)
+  .refine(answers => Object.keys(answers).every(id => transformationServices.some(service => service.id === id)), "Unknown discovery service");
+export const discoveryTracks = transformationServices.map(service => ({
+  id: service.id, name: service.name, questions: discoveryQuestionsByService[service.id]!,
+}));
+function readFitCallSnapshot(raw?: string | null) {
+  try {
+    const data: unknown = JSON.parse(raw || "{}");
+    if (data && typeof data === "object" && !Array.isArray(data)) {
+      const {secondaryDiscovery, ...answers} = data as Record<string, unknown>;
+      return {answers, secondaryDiscovery};
+    }
+  } catch {}
+  return {answers: {}, secondaryDiscovery: undefined};
+}
+export function readSecondaryDiscovery(raw?: string | null) {
+  const parsed = SecondaryDiscovery.safeParse(readFitCallSnapshot(raw).secondaryDiscovery ?? {});
+  return parsed.success ? parsed.data : {};
+}
 export const FitCallSave= z.object({
   expectedRevision:z.number().int().min(0),
   status:z.enum(["draft","completed"]),
   answers:FitCallAnswers,
+  secondaryDiscovery:SecondaryDiscovery.optional(),
 }).strict();
 
 export const fitCallFields=[
@@ -47,7 +71,7 @@ export function fitCallMissing(answers:FitCallAnswersType):string[]{
   return required.filter(key=>!answers[key].trim());
 }
 export function parseFitCallAnswers(raw:string|undefined|null):FitCallAnswersType{
-  try{return FitCallAnswers.parse(JSON.parse(raw||"{}"));}
+  try{return FitCallAnswers.parse(readFitCallSnapshot(raw).answers);}
   catch{return FitCallAnswers.parse({});}
 }
 export function fitCallPromptContext(answers:FitCallAnswersType):string {
