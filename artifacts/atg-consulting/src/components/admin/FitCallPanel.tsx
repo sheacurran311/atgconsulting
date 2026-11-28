@@ -43,10 +43,12 @@ export default function FitCallPanel({intakeId,onCompleted,onRecordChange}:{inta
  const [answers,setAnswers]=useState<FitCallAnswers|null>(null);
  const [secondary,setSecondary]=useState<DiscoveryNotes>({});
  const [track,setTrack]=useState("");
+ const [sourceRevision,setSourceRevision]=useState("");
+ const [history,setHistory]=useState<{revision:number;status:string;recordedAt:string;answers:FitCallAnswers;secondaryDiscovery:DiscoveryNotes} | null>(null);
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false);
  const [error,setError]=useState(""),[notice,setNotice]=useState("");
  useEffect(()=>{
-  let active=true;setRecord(null);setAnswers(null);setLoading(true);setError("");setNotice("");
+  let active=true;setRecord(null);setAnswers(null);setSourceRevision("");setHistory(null);setLoading(true);setError("");setNotice("");
   void adminJson<FitCall>(`/api/admin/discovery/${intakeId}/fit-call`)
     .then(r=>{if(active){setRecord(r);setAnswers(r.answers);setSecondary(r.secondaryDiscovery ?? {});setTrack(Object.keys(r.secondaryDiscovery ?? {})[0] ?? "");onRecordChange?.({completed:r.status==="completed",revision:r.revision});}})
     .catch(e=>{if(active)setError(e instanceof Error?e.message:"Could not read fit call.");})
@@ -78,6 +80,22 @@ export default function FitCallPanel({intakeId,onCompleted,onRecordChange}:{inta
   {record&&answers&&<>
    <div className="text-xs opacity-70">Status: {record.status}. Revision {record.revision}.
     {record.completedAt&&` Completed ${new Date(record.completedAt).toLocaleString()}.`}</div>
+   {record.revision>0 && <details key={intakeId} className="space-y-2 rounded border border-canvas-border p-3">
+    <summary className="cursor-pointer font-semibold">Review a previous fit-call revision</summary>
+    <label className="block text-sm">Revision number<input className="field-input" type="number" min={1} max={record.revision}
+      value={sourceRevision} onChange={e=>{setSourceRevision(e.target.value);setHistory(null);}} /></label>
+    <button className="btn-secondary" type="button" disabled={busy||!Number.isInteger(Number(sourceRevision))||Number(sourceRevision)<1||Number(sourceRevision)>record.revision}
+      onClick={async()=>{setBusy(true);setError("");try{
+       const item=await adminJson<NonNullable<typeof history>>(`/api/admin/discovery/${intakeId}/fit-call/revisions/${sourceRevision}`);setHistory(item);
+      }catch(e){setHistory(null);setError(e instanceof Error?e.message:"Revision unavailable.");}finally{setBusy(false);}}}>View saved revision</button>
+    {history && <div><p>Revision {history.revision} · {history.status} · {new Date(history.recordedAt).toLocaleDateString()}</p>
+      <dl className="space-y-2">{sections.flatMap(section=>section.fields).filter(field=>history.answers[field.key]).map(field=>
+        <div key={field.key}><dt className="font-medium">{field.label}</dt><dd>{history.answers[field.key]}</dd></div>)}
+        {record.discoveryTracks?.filter(service=>history.secondaryDiscovery[service.id]).map(service=><div key={service.id}>
+          <dt className="font-medium">{service.name}</dt><dd>{(["scope","access","acceptance"] as const).map((key,index)=>
+           history.secondaryDiscovery[service.id]?.[key] && <p key={key}>{service.questions[index]} {history.secondaryDiscovery[service.id]?.[key]}</p>)}</dd></div>)}
+      </dl></div>}
+   </details>}
    <section className="rounded border border-canvas-border p-4 space-y-3" aria-label="First-call playbook">
     <h4 className="font-bold">First-call playbook</h4>
     <p><strong>First priority</strong> {record.agenda.prep.priority || "Identify together on the call"}</p>
