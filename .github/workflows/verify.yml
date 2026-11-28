@@ -38,7 +38,12 @@ jobs:
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @workspace/api-server exec prisma generate
-      - run: pnpm --filter @workspace/api-server exec prisma db push --skip-generate
+      - name: Replay the workflow migration against the preceding ActionItem schema
+        working-directory: artifacts/api-server
+        run: |
+          sed -E '/^[[:space:]]+specification(Id|Version|Stage)[[:space:]]/d' prisma/schema.prisma > "$RUNNER_TEMP/previous-schema.prisma"
+          pnpm exec prisma db push --skip-generate --schema "$RUNNER_TEMP/previous-schema.prisma"
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261128000200_milestone_workflow/migration.sql
       - run: pnpm --filter @workspace/api-server exec prisma migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --exit-code
       - run: pnpm run build
       - run: pnpm --filter @workspace/api-server test
