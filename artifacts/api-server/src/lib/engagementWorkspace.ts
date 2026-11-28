@@ -1,3 +1,4 @@
+import { fitsService, specificationRef } from "./workflowRegistry";
 import { SlaCalendar, validTimezone } from "./slaClock";
 import { workflowEstimateCatalog, workflowEstimateCatalogVersion } from "./workflowEstimateCatalog";
 import { z } from "zod";
@@ -16,6 +17,7 @@ export const reportPeriod = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 const date = z.string().date();
 export const estimateFormula = 1;
 const workstream = z.object({
+  specification: specificationRef.optional(),
   catalog: z.object({id: z.string().refine(id => workflowEstimateCatalog.some(entry => entry.id === id)),
     version: z.literal(workflowEstimateCatalogVersion), sizing: z.enum(["low", "high"]),
   }).strict().optional(),
@@ -25,7 +27,7 @@ const workstream = z.object({
   advisory: hours, support: hours, monitoring: hours,
   setupDirectCents: money, monthlyDirectCents: money,
   setupFeeCents: money.nullable(), monthlyFeeCents: money.nullable(),
-}).strict();
+}).strict().refine(row => fitsService(row.specification, row.serviceId), "Workflow must match the workstream service");
 
 export const EstimateInput = z.object({
   label: name, engagement: z.enum(["project", "monthly"]),

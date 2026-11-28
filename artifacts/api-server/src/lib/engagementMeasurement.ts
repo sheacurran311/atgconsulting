@@ -1,3 +1,4 @@
+import { fitsService, specificationRef } from "./workflowRegistry";
 import { z } from "zod";
 import { OpportunitySchema, ReadinessSchema } from "./consultingIntelligence";
 import { transformationServices } from "./transformationServices";
@@ -35,6 +36,7 @@ export const ReadinessReview = z.object({
 export type ReadinessReview = z.infer<typeof ReadinessReview>;
 
 export const OpportunityReview = z.object({
+  specification: specificationRef.optional(),
   reference: assessmentReference,
   title,
   scores: OpportunitySchema,
@@ -43,7 +45,7 @@ export const OpportunityReview = z.object({
   missingInformation: optionalNote,
   recommendation: note,
   adjustmentReason: optionalNote,
-}).strict();
+}).strict().refine(row => fitsService(row.specification, row.scores.serviceId), "Workflow must match the opportunity service");
 export type OpportunityReview = z.infer<typeof OpportunityReview>;
 
 type Service = (typeof transformationServices)[number]["id"];

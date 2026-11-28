@@ -1,3 +1,4 @@
+import { SpecificationPicker, type CatalogOptions } from "./SpecificationPicker";
 import type { MeasurementConfig, MeasurementPlanInput, OpportunityReview, ReadinessReview } from "@/lib/engagementWorkspace";
 import { card, formGrid, NumericField, SelectField, TextField } from "./EngagementFields";
 
@@ -58,15 +59,16 @@ export function ReadinessEditor({value, change, config}: {value: ReadinessReview
   </div>;
 }
 
-export function OpportunityEditor({value, change, config, lockedService}: {value: OpportunityReview; change: (value: OpportunityReview) => void;
-  config: MeasurementConfig; lockedService: boolean}) {
+export function OpportunityEditor({value, change, config, lockedService, specifications}: {value: OpportunityReview; change: (value: OpportunityReview) => void;
+  specifications: CatalogOptions; config: MeasurementConfig; lockedService: boolean}) {
   return <div className="space-y-4">
     <div className={card}>
       <TextField label="Opportunity title" value={value.title} onChange={title => change({...value, title})} />
       {lockedService ? <p className="text-sm">Service · {config.services.find(service => service.id === value.scores.serviceId)?.name}</p>
         : <SelectField label="Opportunity service" value={value.scores.serviceId}
           choices={[{value: "", label: "Select service"}, ...config.services.map(service => ({value: service.id, label: service.name}))]}
-          onChange={serviceId => change({...value, scores: {...value.scores, serviceId}})} />}
+          onChange={serviceId => change({...value, specification: undefined, scores: {...value.scores, serviceId}})} />}
+      <SpecificationPicker options={specifications} service={value.scores.serviceId} value={value.specification} change={specification => change({...value, specification})} />
       <div className={formGrid}>{(["validatedFacts", "assumptions", "missingInformation", "recommendation", "adjustmentReason"] as const).map((key, i) =>
         <TextField key={key} label={["Validated facts", "Assumptions to test", "Missing information", "Recommended next action", "Reason for adjusted scores"][i]}
           value={value[key]} multiline onChange={input => change({...value, [key]: input})} />)}</div>

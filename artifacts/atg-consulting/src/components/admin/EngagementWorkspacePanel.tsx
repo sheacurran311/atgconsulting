@@ -1,3 +1,4 @@
+import type { CatalogOptions } from "./SpecificationPicker";
 import WorkflowSpecifications from "./WorkflowSpecifications";
 import type { workflowSpecifications } from "../../../../api-server/src/lib/workflowSpecifications";
 import { EngagementSlaIncident, newSlaIncident, SlaCoverageEditor } from "./EngagementSlaIncident";
@@ -62,7 +63,7 @@ export default function EngagementWorkspacePanel({clientId}: {clientId: string})
     ]} />
     {workspace !== "unlinked" && <Link className="text-sm font-semibold text-blue underline" to={"/admin/discovery?intake=" + encodeURIComponent(workspace)}>Open linked discovery</Link>}
     {!!specifications.length && <WorkflowSpecifications specifications={specifications} />}
-    <Workspace key={workspace} clientId={clientId} catalog={catalog} url={base + "/" + encodeURIComponent(workspace)} />
+    <Workspace key={workspace} clientId={clientId} specifications={specifications} catalog={catalog} url={base + "/" + encodeURIComponent(workspace)} />
     {workspace !== "unlinked" && <div key={workspace} className="space-y-4">
       <EngagementBilling clientId={clientId} intakeId={workspace} />
       <EngagementMilestones clientId={clientId} intakeId={workspace} />
@@ -70,7 +71,7 @@ export default function EngagementWorkspacePanel({clientId}: {clientId: string})
   </section>;
 }
 
-function Workspace({url, clientId, catalog}: {url: string; clientId: string; catalog?: EstimateCatalog}) {
+function Workspace({url, clientId, catalog, specifications}: {url: string; clientId: string; specifications: CatalogOptions; catalog?: EstimateCatalog}) {
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [kind, setKind] = useState<Kind>("estimate");
   const [period, setPeriod] = useState(month);
@@ -110,7 +111,7 @@ function Workspace({url, clientId, catalog}: {url: string; clientId: string; cat
       <h3 className="font-bold">Approved financial summary</h3><EngagementFinanceSummary summary={snapshot.financialSummary} />
     </section>}
     {loading ? <p role="status">Loading workspace…</p> : error ? <p role="alert" className="text-red-600">{error} <button type="button" onClick={() => setReload(value => value + 1)} className="btn-ghost">Retry</button></p> :
-      snapshot && (!usesKey(kind) || key) && <Editor key={kind + key} kind={kind} period={key} record={record} url={url} clientId={clientId} catalog={catalog}
+      snapshot && (!usesKey(kind) || key) && <Editor key={kind + key} kind={kind} period={key} record={record} url={url} clientId={clientId} specifications={specifications} catalog={catalog}
         latestSlaVersion={snapshot.latestSlaVersion} executedSlas={snapshot.executedSlaVersions ?? []} config={snapshot.measurement} contextVersion={snapshot.contextVersion} source={snapshot.source} onRecord={next => setSnapshot(current => current && ({
           ...current, records: [next, ...current.records.filter(item => item.kind !== next.kind || item.period !== next.period)],
         }))} onSource={next => setSnapshot(current => current && ({...current, source: next}))}
@@ -118,8 +119,8 @@ function Workspace({url, clientId, catalog}: {url: string; clientId: string; cat
   </>;
 }
 
-function Editor({kind, period, record, source, url, clientId, catalog, config, contextVersion, executedSlas, latestSlaVersion, onRecord, onSource, onReload}: {
-  kind: Kind; period: string; record: WorkspaceRecord | undefined; source: WorkspaceSource | null; url: string; clientId: string; catalog?: EstimateCatalog; config?: MeasurementConfig; contextVersion?: number; executedSlas: number[]; latestSlaVersion?: number | null;
+function Editor({kind, period, record, source, url, clientId, catalog, specifications, config, contextVersion, executedSlas, latestSlaVersion, onRecord, onSource, onReload}: {
+  kind: Kind; period: string; record: WorkspaceRecord | undefined; source: WorkspaceSource | null; url: string; clientId: string; specifications: CatalogOptions; catalog?: EstimateCatalog; config?: MeasurementConfig; contextVersion?: number; executedSlas: number[]; latestSlaVersion?: number | null;
   onRecord: (value: WorkspaceRecord) => void; onSource: (value: WorkspaceSource | null) => void; onReload: () => void;
 }) {
   const [incident, setIncident] = useState(record?.kind === "sla-incident" ? record.content : () => newSlaIncident(period, executedSlas[0] ?? 0));
@@ -197,9 +198,9 @@ function Editor({kind, period, record, source, url, clientId, catalog, config, c
     </p>}
     {kind === "financial" && <EngagementFinancialEditor entry={financial} onChange={setFinancial} existing={!!record} />}
     {kind === "readiness" && config && <ReadinessEditor value={readiness} change={setReadiness} config={config} />}
-    {kind === "opportunity" && config && <OpportunityEditor value={opportunity} change={setOpportunity} config={config} lockedService={!!record} />}
+    {kind === "opportunity" && config && <OpportunityEditor specifications={specifications} value={opportunity} change={setOpportunity} config={config} lockedService={!!record} />}
     {kind === "measurement" && config && <MeasurementEditor value={measurement} change={setMeasurement} config={config} />}
-    {kind === "estimate" && <EngagementEstimateEditor value={estimate} onChange={setEstimate} slaVersion={latestSlaVersion} source={source} catalog={catalog}
+    {kind === "estimate" && <EngagementEstimateEditor value={estimate} onChange={setEstimate} slaVersion={latestSlaVersion} source={source} specifications={specifications} catalog={catalog}
       saved={record?.kind === "estimate" ? record : undefined} busy={busy} dirty={dirty} copyQuote={installments => {
         void run(async () => {
           await adminJson(endpoint + "/copy-quote", body("POST", {
