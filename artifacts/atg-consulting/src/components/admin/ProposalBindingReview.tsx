@@ -3,11 +3,13 @@ import { adminJson } from "@/lib/adminWork";
 import { card, NumericField, SelectField } from "./EngagementFields";
 
 type Options = {
+  milestones?:{sequence:number;title:string}[];
+  workstreams?:{id:string;label:string;version:number}[];
   measurement: {version: number; title: string} | null;
   sla: {version: number; status: string} | null;
   opportunities: {reference: string; version: number; title: string}[];
 };
-export type Selection = {additionalHourlyCents: number; measurementVersion: number; slaVersion: number | null; opportunityRefs: {reference: string; version: number}[]};
+export type Selection = {milestoneLinks?:{sequence:number;workstreamId:string;estimateVersion:number}[];additionalHourlyCents: number; measurementVersion: number; slaVersion: number | null; opportunityRefs: {reference: string; version: number}[]};
 
 export default function ProposalBindingReview({intakeId, clientId, onApprove, busy, eligible}: {
   intakeId: string; clientId: string | null; onApprove: (selection: Selection) => void; busy: boolean; eligible: boolean;
@@ -15,6 +17,7 @@ export default function ProposalBindingReview({intakeId, clientId, onApprove, bu
   const [rate, setRate] = useState<number | null>(10000);
   const [options, setOptions] = useState<Options>();
   const [selection, setSelection] = useState<{plan: string; sla: string; opportunities: string[]}>({plan: "", sla: "", opportunities: []});
+  const [links,setLinks]=useState<Record<number,string>>({});
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
   useEffect(() => {
@@ -46,13 +49,20 @@ export default function ProposalBindingReview({intakeId, clientId, onApprove, bu
           {item.title} · {item.reference} · revision {item.version}
         </label>)}
       </fieldset>}
+      {!!options?.workstreams?.length && options.milestones?.map(item=><SelectField key={item.sequence}
+        label={"Estimate workstream for milestone "+item.sequence+" · "+item.title} value={links[item.sequence] ?? ""}
+        onChange={id=>setLinks({...links,[item.sequence]:id})}
+        choices={[{value:"",label:"Independent milestone"},...options.workstreams!.map(row=>({value:row.id,label:row.label+" · estimate v"+row.version}))]}/>)}
       <div className="flex flex-wrap gap-2">
         <button type="button" className="btn-primary" disabled={busy || !ready} onClick={() =>
-          onApprove({additionalHourlyCents: rate ?? 0, measurementVersion: Number(selection.plan), slaVersion: selection.sla === "none" ? null : Number(selection.sla),
+          onApprove({milestoneLinks:(options?.milestones ?? []).flatMap(item=>{
+            const row=options?.workstreams?.find(row=>row.id===links[item.sequence]);
+            return row ? [{sequence:item.sequence,workstreamId:row.id,estimateVersion:row.version}] : [];
+          }),additionalHourlyCents: rate ?? 0, measurementVersion: Number(selection.plan), slaVersion: selection.sla === "none" ? null : Number(selection.sla),
             opportunityRefs: options?.opportunities.filter(item => selection.opportunities.includes(item.reference))
               .map(({reference, version}) => ({reference, version})) ?? []})}>{busy ? "Approving…" : "Approve proposal and selected revisions"}</button>
         <button type="button" className="btn-ghost" disabled={busy} onClick={() => {
-          setOptions(undefined); setError(""); setSelection({plan: "", sla: "", opportunities: []}); setReload(current => current + 1);
+          setOptions(undefined); setLinks({}); setError(""); setSelection({plan: "", sla: "", opportunities: []}); setReload(current => current + 1);
         }}>Refresh commercial revisions</button>
       </div>
     </>}

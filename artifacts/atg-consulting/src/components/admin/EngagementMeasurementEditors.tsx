@@ -147,7 +147,7 @@ function ForecastEditor({value, change}: {value: Forecast; change: (value: Forec
   </div>;
 }
 
-export function MeasurementEditor({value, change, config}: {value: MeasurementPlanInput; change: (value: MeasurementPlanInput) => void; config: MeasurementConfig}) {
+export function MeasurementEditor({value, change, config, estimate}: {estimate?:Extract<import("@/lib/engagementWorkspace").WorkspaceRecord,{kind:"estimate"}>; value: MeasurementPlanInput; change: (value: MeasurementPlanInput) => void; config: MeasurementConfig}) {
   return <div className="space-y-3">
     <div className={card}>
       <div className={formGrid}>
@@ -162,9 +162,18 @@ export function MeasurementEditor({value, change, config}: {value: MeasurementPl
       const assign = (patch: Partial<Metric>) => change({...value, metrics: value.metrics.map((item, i) => i === index ? {...item, ...patch} : item)});
       return <fieldset key={index} className={card}>
         <legend className="font-bold">KPI {index + 1}</legend>
-        <SelectField label="KPI definition" value={row.kpiId} onChange={kpiId => assign({kpiId})}
+        <SelectField label="KPI definition" value={row.kpiId} onChange={kpiId => assign({kpiId,estimateWorkstream:undefined})}
           choices={[{value: "", label: "Select a KPI"}, ...config.registry.map(item => ({
             value: item.id, label: (config.services.find(service => service.id === item.serviceId)?.name ?? item.serviceId) + " · " + item.name}))]} />
+        <SelectField label="Estimate workstream revision" value={row.estimateWorkstream ? row.estimateWorkstream.id+"@"+row.estimateWorkstream.version : ""}
+          choices={[{value:"",label:"No linked estimate workstream"},
+            ...(row.estimateWorkstream && row.estimateWorkstream.version!==estimate?.version ? [{value:row.estimateWorkstream.id+"@"+row.estimateWorkstream.version,label:row.workstream+" · revision "+row.estimateWorkstream.version}] : []),
+            ...(estimate?.content.input.workstreams.filter(item=>item.workstreamId && item.serviceId===definition?.serviceId)
+            .map(item=>({value:item.workstreamId+"@"+estimate.version,label:item.label+" · revision "+estimate.version})) ?? [])]}
+          onChange={key=>{const item=estimate?.content.input.workstreams.find(item=>item.workstreamId+"@"+estimate.version===key);
+            if (!key) assign({estimateWorkstream:undefined});
+            else if(item?.workstreamId && estimate) assign({estimateWorkstream:{id:item.workstreamId,version:estimate.version},workstream:item.label});
+          }}/>
         {definition && <details className="space-y-2 text-sm">
           <summary className="cursor-pointer font-semibold">Definition and evidence guidance</summary>
           <p>{definition.formula} · {definition.unit} · Desired direction {definition.direction}</p>

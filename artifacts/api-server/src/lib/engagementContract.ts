@@ -6,7 +6,9 @@ type Workspace = {clientId: string; workspace: string};
 type Database = Pick<Prisma.TransactionClient, "engagementRevision">;
 const revision = z.number().int().positive();
 
+const milestoneLink = z.object({sequence: revision, estimateVersion: revision, workstreamId: z.string().uuid()}).strict();
 export const ContractSelection = z.object({
+  milestoneLinks: z.array(milestoneLink).max(50).default([]),
   expectedUpdatedAt: z.string().datetime(),
   additionalHourlyCents: z.number().int().min(10000).max(99999999),
   measurementVersion: revision,
@@ -15,6 +17,7 @@ export const ContractSelection = z.object({
 }).strict();
 
 const ContractBinding = z.object({
+  milestoneLinks: z.array(milestoneLink).optional(),
   proposalId: z.string(),
   approvedAt: z.string().datetime(),
   statementOfWorkDigest: z.string(),

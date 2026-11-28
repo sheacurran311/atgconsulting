@@ -32,7 +32,7 @@ const workstream = z.object({
 }).strict().refine(row => fitsService(row.specification, row.serviceId), "Workflow must match the workstream service");
 
 export const EstimateInput = z.object({
-  label: name, engagement: z.enum(["project", "monthly"]),
+  label: name, engagement: z.enum(["project", "monthly", "combined"]),
   months: z.number().int().min(1).max(60),
   internalHourlyCents: money, additionalHourlyCents: hourly,
   contingencyPercent: percentage, marginPercent: percentage.max(90),
@@ -81,7 +81,7 @@ export function priceEngagement(input: EstimateInput) {
   const monthlyFeeCents = rows.reduce((sum, row) => sum + row.monthlyFeeCents, shared.indicativeMonthlyCents);
   const setupHours = rows.reduce((sum, row) => sum + row.setupHours, 0);
   const monthlyHours = rows.reduce((sum, row) => sum + row.monthlyHours, 0);
-  const termMonths = input.engagement === "monthly" ? input.months : 0;
+  const termMonths = input.engagement === "project" ? 0 : input.months;
   function economics(fee: number, cost: number, includedHours: number) {
     return {
       feeCents: fee, costCents: cost, includedHours,

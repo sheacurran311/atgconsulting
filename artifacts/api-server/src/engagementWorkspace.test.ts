@@ -49,6 +49,9 @@ test("estimate selections bind an existing workflow version to its owning servic
 test("workspace prices quantities, support, overrides and term without reusing client ROI", () => {
   const input = EstimateInput.parse(estimate);
   const priced = priceEngagement(input);
+  const combined = priceEngagement(EstimateInput.parse({...estimate, engagement:"combined", months:24}));
+  assert.equal(combined.term.feeCents, 580000);
+  assert.equal(combined.firstYear.feeCents, 340000);
   assert.equal(priced.setup.costCents, 44_000);
   assert.equal(priced.setup.feeCents, 100_000);
   assert.equal(priced.monthly.feeCents, 20_000);

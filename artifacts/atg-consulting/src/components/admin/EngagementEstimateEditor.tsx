@@ -62,11 +62,11 @@ export function EngagementEstimateEditor({opportunities,value, onChange, source,
   function clearSource(key: string) {
     return {...value.provenance, [key]: {origin: "manual" as const}};
   }
-  const monthly = input.engagement === "monthly";
+  const monthly = input.engagement !== "project";
   const set = <K extends keyof Estimate>(key: K, next: Estimate[K]) => onChange({...value, input: {...input, [key]: next}, provenance: key === "workstreams" ? value.provenance : clearSource(key)});
   const row = <K extends keyof Workstream>(index: number, field: K, next: Workstream[K]) =>
     onChange({...value, input: {...input, workstreams: input.workstreams.map((item, i) => i === index ? {...item, ...(field === "serviceId" ? {specification: undefined, opportunity:undefined} : {}), [field]: next} : item)},
-      provenance: clearSource("workstreams." + index + "." + String(field))});
+      provenance: ["catalog","specification","workstreamId","opportunity"].includes(field) ? value.provenance : clearSource("workstreams." + index + "." + String(field))});
   const stale = !!value.source && JSON.stringify(value.source) !== JSON.stringify(source?.source);
   return <>
     <div className={card}>
@@ -75,7 +75,7 @@ export function EngagementEstimateEditor({opportunities,value, onChange, source,
       <div className={formGrid}>
         <TextField label="Engagement name" value={input.label} onChange={next => set("label", next)} />
         <SelectField label="Engagement type" value={input.engagement} onChange={next => set("engagement", next)}
-          choices={[{value: "project", label: "One-time project"}, {value: "monthly", label: "Monthly engagement"}]} />
+          choices={[{value: "project", label: "One-time project"}, {value: "monthly", label: "Monthly engagement"}, {value: "combined", label: "Project with recurring services"}]} />
         {monthly && <NumericField label="Initial term in months" min={1} value={input.months} onChange={next => set("months", next ?? 1)} />}
         <NumericField label="ATG internal hourly cost (USD)" currency value={input.internalHourlyCents} onChange={next => set("internalHourlyCents", next ?? 0)} />
         <NumericField label="Additional-work hourly rate (USD)" currency min={100} value={input.additionalHourlyCents}

@@ -150,6 +150,7 @@ export function forecast(input: z.infer<typeof ForecastInput>) {
 
 export const evidenceClasses = ["System verified", "Document verified", "Client reported", "Estimated", "Not yet measurable"] as const;
 const metric = z.object({
+  estimateWorkstream: z.object({id:z.string().uuid(),version:z.number().int().positive()}).strict().optional(),
   kpiId: z.string().refine(id => kpiRegistry.some(entry => entry.id === id)),
   workstream: title, owner: title, source: title, evidence: note, comparableWorkload: note,
   baseline: z.number().finite().min(-1e12).max(1e12).nullable(),
@@ -173,7 +174,7 @@ export const MeasurementPlan = z.object({
   metrics: z.array(metric).min(1).max(20),
   forecast: ForecastInput.nullable(),
 }).strict().superRefine((plan, ctx) => {
-  const identities = new Set(plan.metrics.map(row => JSON.stringify([row.kpiId, row.workstream.trim().toLowerCase()])));
+  const identities = new Set(plan.metrics.map(row => JSON.stringify([row.kpiId, row.estimateWorkstream?.id ?? row.workstream.trim().toLowerCase()])));
   if (identities.size !== plan.metrics.length) ctx.addIssue({code: "custom", message: "Select a KPI only once per workstream."});
   if (plan.metrics.some(row => row.baselineEnd > plan.evaluationOn)) {
     ctx.addIssue({code: "custom", message: "Schedule the first evaluation after the baseline period."});

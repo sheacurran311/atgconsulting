@@ -1121,7 +1121,15 @@ router.get("/admin/discovery/:id/proposal/binding-options", withUser, requireAdm
   if (!intake) { res.sendStatus(404); return; }
   if (!intake.clientId) { res.json({measurement: null, sla: null, opportunities: []}); return; }
   const result = await commercialReviewSources(prisma, {clientId: intake.clientId, workspace: String(req.params.id)});
+  const proposal=await prisma.discoveryProposal.findUnique({where:{discoveryIntakeId:String(req.params.id)}});
+  const transfer=result.transfer && JSON.parse(result.transfer.content);
+  const version=proposal && transfer?.proposalId===proposal.id && transfer.investmentDigest===digestOf(proposal.investment) ? result.transfer?.version : undefined;
+  const estimate=version && await prisma.engagementRevision.findFirst({where:{workspace:String(req.params.id),clientId:intake.clientId,kind:"estimate",period:"",version}});
+  const milestones=proposal ? proposalDeliveryPlan(proposal.milestones,proposal.scope,parseFitCallAnswers(null)).milestones : [];
   res.json({
+    milestones:milestones.map(({sequence,title})=>({sequence,title})),
+    workstreams:estimate ? SavedEstimate.parse(JSON.parse(estimate.content)).input.workstreams.filter(row=>row.workstreamId)
+      .map(row=>({id:row.workstreamId,label:row.label,version})) : [],
     measurement: result.measurement && {version: result.measurement.version, title: MeasurementPlan.parse(JSON.parse(result.measurement.content)).title},
     sla: result.sla && {version: result.sla.version, status: result.sla.status},
     opportunities: result.opportunities.map(row => ({reference: row.period, version: row.version,
@@ -1171,16 +1179,23 @@ router.post("/admin/discovery/:id/proposal/approve", withUser, requireAdmin, asy
     const transfer = sources.transfer ? JSON.parse(sources.transfer.content) : null;
     const estimateVersion = sources.transfer && transfer?.proposalId === proposal.id &&
       transfer.investmentDigest === digestOf(proposal.investment) ? sources.transfer.version : null;
+    if(input.milestoneLinks.length && (!estimateVersion || new Set(input.milestoneLinks.map(link=>link.sequence)).size!==input.milestoneLinks.length)) return "revision";
     if (estimateVersion) {
       const estimate = await db.engagementRevision.findFirst({where: {...scope, kind: "estimate", period: "", version: estimateVersion}});
       if (!estimate || SavedEstimate.parse(JSON.parse(estimate.content)).input.additionalHourlyCents !== input.additionalHourlyCents) return "rate";
+      const rows=SavedEstimate.parse(JSON.parse(estimate.content)).input.workstreams;
+      for(const link of input.milestoneLinks){
+        const row=rows.find(item=>item.workstreamId===link.workstreamId);
+        if(link.estimateVersion!==estimateVersion || !row || !deliveryPlan.milestones.some(item=>item.sequence===link.sequence)) return "revision";
+        if(row.opportunity && !input.opportunityRefs.some(ref=>ref.reference===row.opportunity?.reference && ref.version===row.opportunity.version)) return "revision";
+      }
     }
     const binding = newContractBinding({proposalId: proposal.id, approvedAt: approvedAt.toISOString(),
       statementOfWorkDigest: digestOf({scope: proposal.scope, milestones: deliveryPlan.milestones,
         investment: proposal.investment, acceptanceClause: proposal.acceptanceClause}),
       measurementVersion: input.measurementVersion, slaVersion: input.slaVersion,
       additionalHourlyCents: input.additionalHourlyCents, estimateVersion,
-      opportunities: input.opportunityRefs,
+      milestoneLinks:input.milestoneLinks, opportunities: input.opportunityRefs,
     });
     const result = await db.discoveryProposal.updateMany({
       where: {id: proposal.id, status: "draft", updatedAt: proposal.updatedAt},

@@ -215,6 +215,15 @@ export function createEngagementWorkspaceRouter(
     const outcome = await transaction(scope.clientId, async db => {
       if (!await belongs(db, scope)) return "missing";
       let savedContent = content.data;
+      if (kind.data === "measurement") {
+        for (const metric of MeasurementPlan.parse(content.data).metrics) {
+          const ref = metric.estimateWorkstream;
+          if (!ref) continue;
+          const revision = await db.engagementRevision.findFirst({where:{...scope,kind:"estimate",period:"",version:ref.version}});
+          const row = revision && SavedEstimate.parse(JSON.parse(revision.content)).input.workstreams.find(item=>item.workstreamId===ref.id);
+          if (!row || row.serviceId !== kpiRegistry.find(kpi=>kpi.id===metric.kpiId)?.serviceId) return "stale";
+        }
+      }
       if ("sourceFitCall" in content.data && content.data.sourceFitCall) {
         const ref=content.data.sourceFitCall;
         const snapshot=await db.fitCallRevision.findFirst({where:{fitCallId:ref.id,revision:ref.revision,status:"completed",
@@ -477,7 +486,7 @@ export function createEngagementWorkspaceRouter(
       const investment = reviewedInvestment(quote.data);
       const rate = (saved.input.additionalHourlyCents / 100).toLocaleString("en-US", {style: "currency", currency: "USD"});
       investment.notes += "\n\nAdditional work outside the agreed scope requires prior written authorization and a separate change order. Hourly rate: " + rate + ".";
-      if (saved.input.engagement === "monthly") investment.notes += "\nThe quote covers " + saved.input.months + " months of recurring work.";
+      if (saved.input.engagement !== "project") investment.notes += "\nThe quote covers " + saved.input.months + " months of recurring work.";
       const updated = await db.discoveryProposal.updateMany({
         where: {id: proposal.id, status: "draft", approvedAt: null, acceptedAt: null, updatedAt: proposal.updatedAt},
         data: {investment: JSON.stringify(investment)},
