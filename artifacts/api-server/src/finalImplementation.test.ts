@@ -37,6 +37,8 @@ test("readiness preserves unknown dimensions and opportunity governance override
   assert.equal(opportunity({...opportunityScores, impact: {score: 0, evidence: "Reviewed"}}, cleared("scope"), "scope").score, 70);
   assert.equal(opportunity(opportunityScores, {...cleared("scope"), accessReview: "blocked"}, "scope").priority, "blocked");
   assert.equal(opportunity({...opportunityScores, serviceId: "voice-ai"}, cleared("scope"), "scope").priority, "discovery");
+  assert.equal(workflowSpecifications.length, 100);
+  assert.equal(new Set(workflowSpecifications.map(spec => spec.sizingId)).size, 50);
   assert.ok(transformationServices.every(service => kpiRegistry.some(kpi => kpi.serviceId === service.id)));
 });
 
@@ -167,7 +169,7 @@ test("official-page mail candidates exclude personal addresses and the catalog l
     '<a href="mailto:named.person@business.org">Contact an individual</a>' +
     '<a href="mailto:info@business.org">Duplicate</a>'
   ), ["info@business.org"]);
-  assert.equal(new Set(workflowSpecifications.map(spec => spec.id)).size, 12);
+  assert.equal(new Set(workflowSpecifications.map(spec => spec.id)).size, 100);
   assert.ok(transformationServices.every(service => workflowSpecifications.some(spec => spec.serviceId === service.id && spec.tests.length >= 3)));
 });
 

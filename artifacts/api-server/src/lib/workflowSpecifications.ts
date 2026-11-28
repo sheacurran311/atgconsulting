@@ -1,3 +1,4 @@
+import { workflowProcedures } from "./workflowProcedures";
 import { kpiRegistry } from "./engagementMeasurement";
 import { workflowCandidates } from "./serviceWorkflowLinks";
 
@@ -145,7 +146,14 @@ const specifications: Spec[] = [
   },
 ];
 
-export const workflowSpecifications = specifications.map(spec => {
+const serviceControls = new Map(specifications.map(spec => [spec.serviceId, spec]));
+const catalog = [...specifications, ...workflowProcedures.map(procedure => {
+  const controls = serviceControls.get(procedure.serviceId);
+  if (!controls) throw new Error("Missing service controls for " + procedure.id);
+  return {...controls, ...procedure, exception: procedure.recovery, handoff: "Review the following acceptance criterion with the assigned owner: " + procedure.acceptance};
+})];
+
+export const workflowSpecifications = catalog.map(spec => {
   const sizing = workflowEstimateCatalog.find(item => item.id === spec.sizingId);
   if (!sizing) throw new Error("Unknown sizing reference for " + spec.id);
   return {difficulty: sizing.difficulty,
