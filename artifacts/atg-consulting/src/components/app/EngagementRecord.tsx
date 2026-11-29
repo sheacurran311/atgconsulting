@@ -209,6 +209,7 @@ export function EngagementRecord({record}: {record: Exclude<WorkspaceRecord, {ki
       <dl className="grid gap-3 text-sm sm:grid-cols-2">
         <Fact label="Parties">{content.atgParty} and {content.clientParty}</Fact>
         <Fact label="Agreement">{content.contractReference}</Fact>
+        {record.signedDocumentId && <Fact label="Executed copy"><a href={"/api/documents/"+encodeURIComponent(record.signedDocumentId)+"/download"}>Download signed SLA</a></Fact>}
         <Fact label="Effective date and term">{content.effectiveDate} · {content.term}</Fact>
         <Fact label="Covered services">{content.scope}</Fact>
         <Fact label="Deliverables and acceptance">{content.deliverables}</Fact>

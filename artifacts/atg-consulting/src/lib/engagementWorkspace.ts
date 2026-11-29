@@ -27,7 +27,7 @@ export type WorkspaceRecord = {workspace: string; version: number; status: strin
   | {kind: "opportunity"; content: OpportunityReview; calculation?: ReturnType<typeof opportunity>}
   | {kind: "measurement"; content: MeasurementPlanInput; calculation: ReturnType<typeof forecast> | null; definitions: typeof kpiRegistry[number][]}
   | {kind: "estimate"; content: SavedEstimate; calculation: ReturnType<typeof priceEngagement>}
-  | {kind: "sla"; content: SlaInput}
+  | {kind: "sla"; content: SlaInput; signedDocumentId?:string}
   | {kind: "change"; content: ChangeOrderInput}
   | {kind: "advisory"; content: AdvisoryInput}
   | {kind: "seo"; content: SeoEvidenceInput; findings: ReturnType<typeof summarizeSeo>}

@@ -9,7 +9,7 @@ import { audit } from "../lib/audit";
 const path = "/admin/clients/:clientId/discovery/:intakeId/delivery";
 const milestoneSchema = z.object({
   source: z.literal("approved_proposal"),
-  milestones: z.array(z.object({sequence: z.number().int().positive(), title: z.string(), deliverable: z.string()})).max(50),
+  milestones: z.array(z.object({sequence: z.number().int().positive(), title: z.string(), deliverable: z.string(),estimateWorkstream:z.object({workstreamId:z.string().uuid(),estimateVersion:z.number().int().positive(),label:z.string(),specification:specificationRef.optional()}).optional()})).max(50),
 });
 const assignment = z.object({
   consultationId: z.string().min(1).max(100), owner: z.enum(["CLIENT", "ADMIN"]), dueAt: z.string().date(),
@@ -69,7 +69,9 @@ export function createDeliveryMilestonesRouter(auth = [withUser, requireAdmin]) 
         const sourceMilestoneKey = accepted.id + ":" + milestone.sequence;
         const item = await db.actionItem.findUnique({where: {sourceMilestoneKey}});
         if ((item?.updatedAt?.toISOString() ?? null) !== input.data.expectedUpdatedAt) return "stale";
-        const workflow = input.data.workflow;
+        const bound=milestone.estimateWorkstream?.specification;
+        if(bound && input.data.workflow!==undefined && input.data.workflow?.reference.id!==bound.id)return "scope";
+        const workflow = input.data.workflow ?? (bound && !item?.specificationId ? {reference:bound,stage:"specified"} : input.data.workflow);
         const stage = workflow === undefined ? item?.specificationStage : workflow?.stage;
         if (stage && stage !== "specified" && !input.data.evidenceReference) return "evidence";
         const data = {
@@ -83,6 +85,7 @@ export function createDeliveryMilestonesRouter(auth = [withUser, requireAdmin]) 
           data: {...data, sourceMilestoneKey, text: (milestone.title + " · " + milestone.deliverable).slice(0, 500)}, select: action,
         });
       }, {isolationLevel: Prisma.TransactionIsolationLevel.Serializable});
+      if(result==="scope"){res.status(409).json({error:"The selected specification must match the accepted estimate workstream."});return;}
       if (result === "evidence") {res.status(422).json({error: "Record private evidence for the selected verification stage."}); return;}
       if (result === "missing") {res.status(404).json({error: "An accepted milestone and a consultation for this client are required."}); return;}
       if (result === "stale") {res.status(409).json({error: "This assignment changed. Reload before saving."}); return;}

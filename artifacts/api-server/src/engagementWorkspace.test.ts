@@ -200,3 +200,53 @@ test("workspace routes enforce tenancy, fresh sources, publication and locked pr
     await prisma.$disconnect();
   }
 });
+
+for(const journey of [
+  {name:"website",services:["digital-transformation"],term:"project"},
+  {name:"automation",services:["workflow-engineering"],term:"project"},
+  {name:"combined",services:["digital-transformation","workflow-engineering"],term:"combined"},
+  {name:"fractional",services:["fractional-ai-leadership"],term:"monthly"},
+]){
+  test(journey.name+" discovery, estimate and measurement retain service-specific workstream identity",{
+    skip:!process.env.ATG_INTEGRATION_DATABASE_URL
+  },async()=>{
+    process.env.DATABASE_URL=process.env.ATG_INTEGRATION_DATABASE_URL;
+    const {workflowSpecifications}=await import("./lib/workflowSpecifications");
+    const {discoveryTracks}=await import("./lib/fitCall");
+    const user=await prisma.user.create({data:{email:randomUUID()+"@example.invalid",client:{create:{}}},include:{client:true}});
+    const clientId=user.client!.id;
+    const intake=await prisma.discoveryIntake.create({data:{clientId,consentGiven:true,expiresAt:new Date("2030-01-01")}});
+    const auth:RequestHandler=(req,_res,next)=>{(req as AuthedRequest).atgUser={id:user.id,role:"ADMIN",isImpersonating:false,clientId} as AuthedRequest["atgUser"];next();};
+    const api=request(express().use(express.json(),createEngagementWorkspaceRouter([auth],[auth])));
+    const base="/admin/clients/"+clientId+"/engagement-workspace/"+intake.id;
+    const put=(kind:string,content:unknown)=>api.put(base+"/"+kind).send({expectedVersion:0,content});
+    try{
+      const workstreams=[];
+      for(const [i,serviceId] of journey.services.entries()){
+        const spec=workflowSpecifications.find(spec=>spec.serviceId===serviceId)!;
+        assert.equal(discoveryTracks.find(track=>track.id===serviceId)?.questions.length,3);
+        const score={score:2,evidence:"Reviewed synthetic baseline"};
+        const reference="OP-"+(i+1);
+        const specification={id:spec.id,version:1};
+        await put("opportunity",{reference,title:spec.title,specification,scores:{serviceId,impact:score,roi:score,feasibility:score,urgency:score,confidence:score},
+          validatedFacts:"Source owner reviewed the volume",assumptions:"",missingInformation:"",recommendation:"Confirm scoped pilot",adjustmentReason:""}).expect(201);
+        await api.post(base+"/opportunity/publish").send({period:reference,expectedVersion:1}).expect(201);
+        workstreams.push({...line,label:spec.title,serviceId,specification,opportunity:{reference,version:2},advisory:0,monthlyFeeCents:journey.term==="project"?null:10000});
+      }
+      const saved=await put("estimate",{input:{...estimate,engagement:journey.term,months:18,workstreams},formulaVersion:1,source:null}).expect(201);
+      const metrics=saved.body.content.input.workstreams.map((row:{label:string;workstreamId:string;specification:{id:string}})=>({
+        kpiId:workflowSpecifications.find(s=>s.id===row.specification.id)!.kpi,estimateWorkstream:{id:row.workstreamId,version:1},
+        workstream:row.label,owner:"Operations",source:"Reviewed records",evidence:"Redacted export",comparableWorkload:"Monthly cases",
+        baseline:null,target:4,baselineStart:"2026-10-01",baselineEnd:"2026-10-31",collectionPlan:"Sample next month",
+        evidenceClass:"Not yet measurable",attribution:"Track scope changes",limitations:"Small sample",dependencies:""}));
+      const plan={title:"Measurement",objectives:"Observe service outcomes",cadence:"Monthly",evaluationOn:"2026-12-01",registryVersion:1,calculationVersion:1,metrics,forecast:null};
+      await put("measurement",{...plan,metrics:[{...metrics[0],estimateWorkstream:{id:randomUUID(),version:1}}]}).expect(409);
+      await put("measurement",plan).expect(201);
+      await api.post(base+"/measurement/publish").send({expectedVersion:1,period:""}).expect(201);
+    }finally{
+      await prisma.discoveryIntake.delete({where:{id:intake.id}});
+      await prisma.user.delete({where:{id:user.id}});
+      await prisma.$disconnect();
+    }
+  });
+}

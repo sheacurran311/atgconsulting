@@ -175,6 +175,8 @@ export function createEngagementWorkspaceRouter(
       }))?.version ?? null,
       executedSlaVersions: executedSlas.map(row => row.version),
       financialSummary: sumFinancialLedger(ledger.map(item => FinancialEntry.parse(JSON.parse(item.content)))),
+      signedDocuments:await prisma.document.findMany({where:{clientId:scope.clientId,contentSha256:{not:null},visibleToClient:true},
+        orderBy:{createdAt:"desc"},select:{id:true,title:true}}),
       reviewedOpportunities:(await prisma.engagementRevision.findMany({where:{...scope,kind:"opportunity",status:"reviewed"},
         distinct:["period"],orderBy:{version:"desc"},select:{period:true,version:true,content:true}})).map(row=>{
           const review=OpportunityReview.parse(JSON.parse(row.content));
@@ -423,7 +425,8 @@ export function createEngagementWorkspaceRouter(
   });
 
   const executedRequest = z.object({
-    expectedVersion: version.min(1), signatureReference: z.string().trim().min(1).max(200), executedOn: z.string().date(),
+    expectedVersion: version.min(1), custody:z.object({documentId:z.string().min(1),retention:z.string().trim().min(1).max(1500)}).strict().optional(),
+    signatureReference: z.string().trim().min(1).max(200), executedOn: z.string().date(),
   }).strict();
   router.post(admin + "/:workspace/sla/execute", async (req, res) => {
     const scope = {clientId: String(req.params.clientId), workspace: String(req.params.workspace)};
@@ -437,11 +440,14 @@ export function createEngagementWorkspaceRouter(
       const where = {...scope, kind: "sla", period: ""};
       const latest = await db.engagementRevision.findFirst({where, orderBy: {version: "desc"}});
       if (!latest || latest.version !== input.data.expectedVersion || latest.status !== "published") return "conflict";
-      const {signatureReference, executedOn} = input.data;
+      const {signatureReference, executedOn,custody} = input.data;
+      const doc=custody && await db.document.findFirst({where:{id:custody.documentId,clientId:scope.clientId,visibleToClient:true,contentSha256:{not:null}}});
+      if(custody && !doc)return "document";
+
       const proposal = scope.workspace === unlinked ? null : await db.discoveryProposal.findUnique({where: {discoveryIntakeId: scope.workspace}});
       const binding = proposal ? await contractBindingFor(db, scope, proposal.id) : null;
       await db.engagementRevision.create({
-        data: {...where, kind: "sla-signature", version: latest.version + 1, content: JSON.stringify({signatureReference, executedOn, reviewedSlaVersion: latest.version,
+        data: {...where, kind: "sla-signature", version: latest.version + 1, content: JSON.stringify({signatureReference, executedOn,custody:doc && {...custody,sha256:doc.contentSha256}, reviewedSlaVersion: latest.version,
           proposalId: proposal?.acceptedAt ? proposal.id : null, proposalApprovedAt: proposal?.acceptedAt ? proposal.approvedAt : null,
           originalBindingDigest: proposal?.acceptedAt ? binding?.digest ?? null : null}),
           status: "internal", actorUserId: actor.id},
@@ -451,6 +457,7 @@ export function createEngagementWorkspaceRouter(
       });
     });
     if (outcome === "missing") { reply(res, 404, "Client engagement not found."); return; }
+    if (outcome === "document") {reply(res,422,"Select a signed document belonging to this client.");return;}
     if (outcome === "conflict") { reply(res, 409, "A current published SLA is required. Reload before recording execution."); return; }
     res.status(201).json(record(outcome));
   });
@@ -561,13 +568,16 @@ export function createEngagementWorkspaceRouter(
     // Keep the current executed SLA visible alongside a more recent review copy.
     const executed = new Map(rows.filter(row => row.kind === "sla" && row.status === "executed")
       .map(row => [row.workspace, row.version]));
+    const signatures=await prisma.engagementRevision.findMany({where:{clientId:actor.clientId,kind:"sla-signature",
+      OR:[...executed].map(([workspace,version])=>({workspace,version}))},select:{workspace:true,content:true}});
+    const signedCopies=new Map(signatures.map(row=>[row.workspace,JSON.parse(row.content).custody?.documentId as string|undefined]));
     const acceptedChanges = new Set(rows.filter(row => row.kind === "change" && row.status === "accepted").map(row => row.workspace + ":" + row.period));
     res.json({records: rows.filter(row => {
       if (row.kind === "sla-incident") return false;
       if (row.kind === "change" && row.status === "published") return !acceptedChanges.has(row.workspace + ":" + row.period);
       return row.kind !== "sla" || row.status === "executed" || row.version > (executed.get(row.workspace) ?? 0);
     }).map(row => row.kind === "value" ? {...clientRecord(row),
-      reviewedEvidence: reportEvidence.get(JSON.stringify([row.workspace, row.period, row.version])) ?? null} : clientRecord(row)),
+      reviewedEvidence: reportEvidence.get(JSON.stringify([row.workspace, row.period, row.version])) ?? null} : row.kind==="sla" && row.status==="executed" ? {...clientRecord(row),signedDocumentId:signedCopies.get(row.workspace)} : clientRecord(row)),
     readinessBaselines, finance, incidents});
   });
   router.get("/client/engagement-workspace/:workspace/value/:period/:revision/print", ...clientAuth, async (req, res) => {

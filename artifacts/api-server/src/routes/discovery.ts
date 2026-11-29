@@ -1181,6 +1181,7 @@ router.post("/admin/discovery/:id/proposal/approve", withUser, requireAdmin, asy
     const transfer = sources.transfer ? JSON.parse(sources.transfer.content) : null;
     const estimateVersion = sources.transfer && transfer?.proposalId === proposal.id &&
       transfer.investmentDigest === digestOf(proposal.investment) ? sources.transfer.version : null;
+    const linkedMilestones=new Map<number,{workstreamId:string;estimateVersion:number;label:string;specification?:{id:string;version:1}}>();
     if(input.milestoneLinks.length && (!estimateVersion || new Set(input.milestoneLinks.map(link=>link.sequence)).size!==input.milestoneLinks.length)) return "revision";
     if (estimateVersion) {
       const estimate = await db.engagementRevision.findFirst({where: {...scope, kind: "estimate", period: "", version: estimateVersion}});
@@ -1192,11 +1193,13 @@ router.post("/admin/discovery/:id/proposal/approve", withUser, requireAdmin, asy
       for(const link of input.milestoneLinks){
         const row=rows.find(item=>item.workstreamId===link.workstreamId);
         if(link.estimateVersion!==estimateVersion || !row || !deliveryPlan.milestones.some(item=>item.sequence===link.sequence)) return "revision";
+        linkedMilestones.set(link.sequence,{workstreamId:link.workstreamId,estimateVersion,label:row.label,specification:row.specification});
         if(row.opportunity && !input.opportunityRefs.some(ref=>ref.reference===row.opportunity?.reference && ref.version===row.opportunity.version)) return "revision";
       }
     }
+    const acceptedPlan={...deliveryPlan,milestones:deliveryPlan.milestones.map(item=>({...item,estimateWorkstream:linkedMilestones.get(item.sequence)}))};
     const binding = newContractBinding({proposalId: proposal.id, approvedAt: approvedAt.toISOString(),
-      statementOfWorkDigest: digestOf({scope: proposal.scope, milestones: deliveryPlan.milestones,
+      statementOfWorkDigest: digestOf({scope: proposal.scope, milestones: acceptedPlan.milestones,
         investment: proposal.investment, acceptanceClause: proposal.acceptanceClause}),
       measurementVersion: input.measurementVersion, slaVersion: input.slaVersion,
       additionalHourlyCents: input.additionalHourlyCents, estimateVersion,
@@ -1204,7 +1207,7 @@ router.post("/admin/discovery/:id/proposal/approve", withUser, requireAdmin, asy
     });
     const result = await db.discoveryProposal.updateMany({
       where: {id: proposal.id, status: "draft", updatedAt: proposal.updatedAt},
-      data: {status: "approved", approvedAt, deliveryPlanJson: JSON.stringify(deliveryPlan)},
+      data: {status: "approved", approvedAt, deliveryPlanJson: JSON.stringify(acceptedPlan)},
     });
     if (!result.count) return "stale";
     await db.engagementRevision.create({data: {...scope, kind: "contract-binding", period: "", version: 1, status: "internal",

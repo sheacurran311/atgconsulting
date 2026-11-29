@@ -21,7 +21,8 @@ import { EngagementRecord } from "../app/EngagementRecord";
 type Kind = WorkspaceRecord["kind"];
 type Intake = {id: string; status: string; createdAt: string; engagementId: string | null};
 type OpportunityOption = {reference:string;version:number;title:string;serviceId:string};
-type Snapshot = {reviewedOpportunities?:OpportunityOption[];records: WorkspaceRecord[]; source: WorkspaceSource | null; contextVersion?: number; measurement?: MeasurementConfig; financialSummary?: FinancialSummary; executedSlaVersions?: number[]; latestSlaVersion?: number | null};
+type DocumentOption={id:string;title:string};
+type Snapshot = {signedDocuments?:DocumentOption[];reviewedOpportunities?:OpportunityOption[];records: WorkspaceRecord[]; source: WorkspaceSource | null; contextVersion?: number; measurement?: MeasurementConfig; financialSummary?: FinancialSummary; executedSlaVersions?: number[]; latestSlaVersion?: number | null};
 const tabs = [{value: "readiness", label: "Readiness"}, {value: "opportunity", label: "Opportunities"}, {value: "measurement", label: "Value Measurement Plan"}, {value: "estimate", label: "Pricing"}, {value: "sla", label: "SLA"}, {value: "sla-incident", label: "SLA performance"}, {value: "value", label: "Monthly ROI"}, {value: "financial", label: "Financial evidence"}, {value: "advisory", label: "Fractional AI leadership"}, {value: "seo", label: "SEO and AEO"}, {value: "change", label: "Change orders"}] as const;
 const usesPeriod = (kind: Kind) => kind === "value" || kind === "advisory" || kind === "seo" || kind === "readiness";
 const usesKey = (kind: Kind) => usesPeriod(kind) || kind === "change" || kind === "opportunity" || kind === "financial" || kind === "sla-incident";
@@ -113,15 +114,15 @@ function Workspace({url, clientId, catalog, specifications}: {url: string; clien
     </section>}
     {loading ? <p role="status">Loading workspace…</p> : error ? <p role="alert" className="text-red-600">{error} <button type="button" onClick={() => setReload(value => value + 1)} className="btn-ghost">Retry</button></p> :
       snapshot && (!usesKey(kind) || key) && <Editor key={kind + key} kind={kind} period={key} record={record} url={url} clientId={clientId} specifications={specifications} catalog={catalog}
-        estimateRecord={snapshot.records.find((item): item is Extract<WorkspaceRecord,{kind:"estimate"}> => item.kind==="estimate")} opportunities={snapshot.reviewedOpportunities ?? []} latestSlaVersion={snapshot.latestSlaVersion} executedSlas={snapshot.executedSlaVersions ?? []} config={snapshot.measurement} contextVersion={snapshot.contextVersion} source={snapshot.source} onRecord={next => setSnapshot(current => current && ({
+        signedDocuments={snapshot.signedDocuments ?? []} estimateRecord={snapshot.records.find((item): item is Extract<WorkspaceRecord,{kind:"estimate"}> => item.kind==="estimate")} opportunities={snapshot.reviewedOpportunities ?? []} latestSlaVersion={snapshot.latestSlaVersion} executedSlas={snapshot.executedSlaVersions ?? []} config={snapshot.measurement} contextVersion={snapshot.contextVersion} source={snapshot.source} onRecord={next => setSnapshot(current => current && ({
           ...current, records: [next, ...current.records.filter(item => item.kind !== next.kind || item.period !== next.period)],
         }))} onSource={next => setSnapshot(current => current && ({...current, source: next}))}
         onReload={() => setReload(value => value + 1)} />}
   </>;
 }
 
-function Editor({estimateRecord,opportunities,kind, period, record, source, url, clientId, catalog, specifications, config, contextVersion, executedSlas, latestSlaVersion, onRecord, onSource, onReload}: {
-  estimateRecord?:Extract<WorkspaceRecord,{kind:"estimate"}>; opportunities:OpportunityOption[]; kind: Kind; period: string; record: WorkspaceRecord | undefined; source: WorkspaceSource | null; url: string; clientId: string; specifications: CatalogOptions; catalog?: EstimateCatalog; config?: MeasurementConfig; contextVersion?: number; executedSlas: number[]; latestSlaVersion?: number | null;
+function Editor({signedDocuments,estimateRecord,opportunities,kind, period, record, source, url, clientId, catalog, specifications, config, contextVersion, executedSlas, latestSlaVersion, onRecord, onSource, onReload}: {
+  signedDocuments:DocumentOption[]; estimateRecord?:Extract<WorkspaceRecord,{kind:"estimate"}>; opportunities:OpportunityOption[]; kind: Kind; period: string; record: WorkspaceRecord | undefined; source: WorkspaceSource | null; url: string; clientId: string; specifications: CatalogOptions; catalog?: EstimateCatalog; config?: MeasurementConfig; contextVersion?: number; executedSlas: number[]; latestSlaVersion?: number | null;
   onRecord: (value: WorkspaceRecord) => void; onSource: (value: WorkspaceSource | null) => void; onReload: () => void;
 }) {
   const [incident, setIncident] = useState(record?.kind === "sla-incident" ? record.content : () => newSlaIncident(period, executedSlas[0] ?? 0));
@@ -135,6 +136,8 @@ function Editor({estimateRecord,opportunities,kind, period, record, source, url,
   const [value, setValue] = useState(record?.kind === "value" ? record.content : newValueReport(period));
   const [seo, setSeo] = useState(record?.kind === "seo" ? record.content : newSeoReport(period));
   const [order, setOrder] = useState(record?.kind === "change" ? record.content : newChangeOrder(period));
+  const [documentId,setDocumentId]=useState("");
+  const [retention,setRetention]=useState("");
   const [signature, setSignature] = useState("");
   const [date, setDate] = useState("");
   const [busy, setBusy] = useState(false);
@@ -159,7 +162,7 @@ function Editor({estimateRecord,opportunities,kind, period, record, source, url,
   async function change(action: "save" | "publish" | "execute") {
     const [path, method, payload] = action === "save" ? ["", "PUT", {expectedVersion, content}] as const :
       action === "publish" ? ["/publish", "POST", {expectedVersion, ...(usesKey(kind) ? {period} : {})}] as const :
-      ["/execute", "POST", {expectedVersion, signatureReference: signature, executedOn: date}] as const;
+      ["/execute", "POST", {expectedVersion, signatureReference: signature, executedOn: date,custody:documentId ? {documentId,retention} : undefined}] as const;
     await run(async () => {
       const saved = await adminJson<WorkspaceRecord>(endpoint + path, body(method, payload));
       if (saved.kind === "sla-incident") setIncident(saved.content);
@@ -269,8 +272,11 @@ function Editor({estimateRecord,opportunities,kind, period, record, source, url,
     {record?.kind === "sla" && record.status === "published" && <div className={card}>
       <h3 className="font-bold">Record a signed SLA</h3>
       <TextField label="Signed document reference" value={signature} onChange={setSignature} />
+      <label className="block text-sm">Signed client file<select className="field-input w-full" value={documentId} onChange={e=>setDocumentId(e.target.value)}>
+        <option value="">External reference only</option>{signedDocuments.map(doc=><option key={doc.id} value={doc.id}>{doc.title}</option>)}</select></label>
+      {documentId && <TextField label="Signed file retention" value={retention} onChange={setRetention}/>}
       <TextField label="Date signed by both parties" type="date" value={date} onChange={setDate} />
-      <button type="button" className="btn-primary" disabled={busy || dirty || !signature.trim() || !date} onClick={() => void change("execute")}>Record executed agreement</button>
+      <button type="button" className="btn-primary" disabled={busy || dirty || !signature.trim() || !date || (!!documentId && !retention.trim())} onClick={() => void change("execute")}>Record executed agreement</button>
     </div>}
     {record && record.kind !== "estimate" && <details className={card}><summary className="cursor-pointer font-bold">Saved revision preview</summary><EngagementRecord record={record} /></details>}
   </div>;

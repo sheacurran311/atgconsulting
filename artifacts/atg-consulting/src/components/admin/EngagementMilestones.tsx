@@ -7,7 +7,7 @@ type Consultation = {id: string; title: string};
 type Assignment = {consultationId: string; owner: "CLIENT" | "ADMIN"; dueAt: string | null; clientVisible: boolean;
   specificationId?: string | null; specificationStage?: string | null;
   done: boolean; evidenceReference: string | null; updatedAt: string | null};
-type Milestone = {sequence: number; title: string; deliverable: string; assignment: Assignment | null};
+type Milestone = {estimateWorkstream?:{workstreamId:string;estimateVersion:number;label:string;specification?:{id:string;version:1}};sequence: number; title: string; deliverable: string; assignment: Assignment | null};
 export default function EngagementMilestones({clientId, intakeId, specifications}: {specifications: CatalogOptions; clientId: string; intakeId: string}) {
   const [data, setData] = useState<{milestones: Milestone[]; consultations: Consultation[]}>();
   const [error, setError] = useState("");
@@ -29,16 +29,17 @@ export default function EngagementMilestones({clientId, intakeId, specifications
 
 function MilestoneEditor({path, item, consultations, specifications}: {specifications: CatalogOptions; path: string; item: Milestone; consultations: Consultation[]}) {
   const [value, setValue] = useState<Assignment>(item.assignment ?? {
-    consultationId: "", owner: "ADMIN", dueAt: "", clientVisible: false, done: false, evidenceReference: "", updatedAt: null,
+    specificationId:item.estimateWorkstream?.specification?.id,consultationId: "", owner: "ADMIN", dueAt: "", clientVisible: false, done: false, evidenceReference: "", updatedAt: null,
   });
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   return <details className="space-y-3 rounded-lg border border-canvas-border p-3">
     <summary className="cursor-pointer break-words font-semibold">{item.title}{value.updatedAt && (value.done ? " · Complete" : " · Assigned")}</summary>
     <p className="break-words text-sm">{item.deliverable}</p>
+    {item.estimateWorkstream && <p>Accepted estimate v{item.estimateWorkstream.estimateVersion} · {item.estimateWorkstream.label}</p>}
     <div className={formGrid}>
       <SelectField label="Delivery workflow specification" value={value.specificationId ?? ""}
-        choices={[{value: "", label: "No specification selected"}, ...specifications.map(spec => ({value: spec.id, label: spec.title}))]}
+        choices={[{value: "", label: "No specification selected"}, ...specifications.filter(spec=>!item.estimateWorkstream?.specification || item.estimateWorkstream.specification.id===spec.id).map(spec => ({value: spec.id, label: spec.title}))]}
         onChange={specificationId => setValue({...value, specificationId, specificationStage: "specified", evidenceReference: ""})} />
       {value.specificationId && <SelectField label="Verification stage" value={value.specificationStage ?? "specified"}
         choices={["specified", "validated-template", "installed", "production-tested"].map(stage => ({value: stage, label: stage}))}
