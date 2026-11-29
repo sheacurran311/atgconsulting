@@ -50,6 +50,11 @@ test("workspace prices quantities, support, overrides and term without reusing c
   const input = EstimateInput.parse(estimate);
   const priced = priceEngagement(input);
   const combined = priceEngagement(EstimateInput.parse({...estimate, engagement:"combined", months:24}));
+  const expenses=EstimateInput.parse({...estimate,setupPassThroughCents:2000,monthlyPassThroughCents:1000});
+  const withExpenses=priceEngagement(expenses);
+  assert.equal(withExpenses.term.contributionCents,priced.term.contributionCents);
+  assert.equal(withExpenses.term.feeCents-priced.term.feeCents,5000);
+  assert.ok(quoteFromEstimate(expenses,[{label:"Approved fee and expenses",amount:"1650"}]).success);
   assert.equal(combined.term.feeCents, 580000);
   assert.equal(combined.firstYear.feeCents, 340000);
   assert.equal(priced.setup.costCents, 44_000);

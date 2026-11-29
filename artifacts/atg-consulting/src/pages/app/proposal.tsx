@@ -68,7 +68,9 @@ function ReadyView({ proposal }: { proposal: ClientProposal }) {
         </p>
       </div>
 
-      {proposal.statementOfWork && <StatementDocument revision={proposal.statementOfWork}/>}
+      {(proposal.statementsOfWork ?? (proposal.statementOfWork ? [proposal.statementOfWork] : [])).map((revision,index)=>
+        index===0 ? <StatementDocument key={revision.version} revision={revision}/> :
+          <details key={revision.version}><summary>Statement of work v{revision.version} · {revision.status}</summary><StatementDocument revision={revision}/></details>)}
       {proposal.execSummary.trim() && (
         <Section label="01 — EXECUTIVE SUMMARY" title="The short version">
           <Paragraphs text={proposal.execSummary} />

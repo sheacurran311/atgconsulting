@@ -107,7 +107,10 @@ try {
         return json(draft);
       }
       if (url.pathname === "/api/admin/clients/client-a/discovery/intake-a/billing") return json({accepted: false, liveEnabled: false, installments: []});
-      if (url.pathname === "/api/admin/clients/client-a/discovery/intake-a/delivery") return json({milestones: [], consultations: []});
+      if (url.pathname === "/api/admin/clients/client-a/discovery/intake-a/delivery") return json({consultations:[{id:"meeting-a",title:"Implementation review"}],milestones:[{
+        sequence:1,title:"Dispatch pilot",deliverable:"Owner-reviewed queue",assignment:null,
+        estimateWorkstream:{workstreamId:"1419c582-281b-4fea-a43e-15238874bb90",label:"Dispatch",estimateVersion:3,
+          specification:{id:"route-service-estimates",version:1}}}]});
       if (url.pathname === "/api/admin/clients/client-a/seo/connections") return json({enabled: false, connections: []});
       if (url.pathname === "/api/portal/status") return json({hasClient: true, hasIntake: true, tier: "GUIDED", clientId: "client-a", personalizedSlugs: []});
       if (["/api/client/reports", "/api/workbench/messages"].includes(url.pathname)) return json([]);
@@ -186,6 +189,11 @@ try {
     await page.getByLabel("Client engagement").selectOption("intake-a");
     assert.equal(await page.getByRole("link", {name: "Open linked discovery"}).getAttribute("href"), "/admin/discovery?intake=intake-a");
     await page.getByRole("heading", {name: "Proposal installments"}).waitFor();
+    await page.getByText("Dispatch pilot",{exact:true}).click();
+    await page.getByText("Accepted estimate v3 · Dispatch",{exact:true}).waitFor();
+    assert.equal(await page.getByLabel("Delivery workflow specification").inputValue(),"route-service-estimates");
+    await page.getByLabel("Verification stage").selectOption("validated-template");
+    await page.getByLabel("Private verification evidence").fill("Synthetic dispatch acceptance record");
     await noOverflow();
     clientView = true;
     await page.goto("https://fixture.example.invalid/app/reports");

@@ -102,6 +102,8 @@ export function EngagementEstimateEditor({opportunities,value, onChange, source,
           onChange={next => set("additionalHourlyCents", next ?? 0)} />
         <NumericField label="Contingency (%)" value={input.contingencyPercent} onChange={next => set("contingencyPercent", next ?? 0)} />
         <NumericField label="Target contribution margin (%)" value={input.marginPercent} onChange={next => set("marginPercent", next ?? 0)} />
+        <NumericField label="One-time third-party pass-through at cost (USD)" currency value={input.setupPassThroughCents ?? 0} onChange={next=>set("setupPassThroughCents",next ?? 0)}/>
+        {monthly && <NumericField label="Monthly third-party pass-through at cost (USD)" currency value={input.monthlyPassThroughCents ?? 0} onChange={next=>set("monthlyPassThroughCents",next ?? 0)}/>}
         <NumericField label="Shared setup cost (USD)" currency value={input.sharedSetupCents} onChange={next => set("sharedSetupCents", next ?? 0)} />
         {monthly && <>
           <NumericField label="Shared monthly cost (USD)" currency value={input.sharedMonthlyCents} onChange={next => set("sharedMonthlyCents", next ?? 0)} />

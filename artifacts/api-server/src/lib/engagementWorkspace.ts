@@ -36,13 +36,14 @@ export const EstimateInput = z.object({
   months: z.number().int().min(1).max(60),
   internalHourlyCents: money, additionalHourlyCents: hourly,
   contingencyPercent: percentage, marginPercent: percentage.max(90),
+  setupPassThroughCents: money.optional(), monthlyPassThroughCents: money.optional(),
   sharedSetupCents: money, sharedMonthlyCents: money, monthlyReserveCents: money,
   slaCoverage: z.string().trim().max(1000),
   workstreams: z.array(workstream).min(1).max(12),
 }).strict().superRefine((input, ctx) => {
   const identities=input.workstreams.flatMap(row=>row.workstreamId ? [row.workstreamId] : []);
   if (new Set(identities).size!==identities.length) ctx.addIssue({code:"custom",message:"Each estimate workstream needs a distinct identity."});
-  if (input.engagement === "project" && (input.sharedMonthlyCents || input.monthlyReserveCents ||
+  if (input.engagement === "project" && (input.monthlyPassThroughCents || input.sharedMonthlyCents || input.monthlyReserveCents ||
     input.workstreams.some(row => row.advisory || row.support || row.monitoring || row.monthlyDirectCents || row.monthlyFeeCents))) {
     ctx.addIssue({code: "custom", message: "Recurring hours and costs require a monthly engagement."});
   }
@@ -75,10 +76,10 @@ export function priceEngagement(input: EstimateInput) {
     monthlyDirectCents: input.sharedMonthlyCents, monthlyReserveCents: input.monthlyReserveCents,
     contingencyPercent: input.contingencyPercent, marginPercent: input.marginPercent,
   });
-  const setupCostCents = rows.reduce((sum, row) => sum + row.setupCostCents, shared.setupCostCents);
-  const monthlyCostCents = rows.reduce((sum, row) => sum + row.monthlyCostCents, shared.monthlyCostCents);
-  const setupFeeCents = rows.reduce((sum, row) => sum + row.setupFeeCents, shared.indicativeSetupCents);
-  const monthlyFeeCents = rows.reduce((sum, row) => sum + row.monthlyFeeCents, shared.indicativeMonthlyCents);
+  const setupCostCents = rows.reduce((sum, row) => sum + row.setupCostCents, shared.setupCostCents) + (input.setupPassThroughCents ?? 0);
+  const monthlyCostCents = rows.reduce((sum, row) => sum + row.monthlyCostCents, shared.monthlyCostCents) + (input.monthlyPassThroughCents ?? 0);
+  const setupFeeCents = rows.reduce((sum, row) => sum + row.setupFeeCents, shared.indicativeSetupCents) + (input.setupPassThroughCents ?? 0);
+  const monthlyFeeCents = rows.reduce((sum, row) => sum + row.monthlyFeeCents, shared.indicativeMonthlyCents) + (input.monthlyPassThroughCents ?? 0);
   const setupHours = rows.reduce((sum, row) => sum + row.setupHours, 0);
   const monthlyHours = rows.reduce((sum, row) => sum + row.monthlyHours, 0);
   const termMonths = input.engagement === "project" ? 0 : input.months;
@@ -103,6 +104,7 @@ export function quoteFromEstimate(input: EstimateInput, installments: unknown) {
   const {rows, shared, termMonths} = priceEngagement(input);
   const workstreams = rows.map(row => ({label: row.label, fee: row.setupFeeCents + termMonths * row.monthlyFeeCents}));
   workstreams.push({label: "Shared engagement expenses and reserve", fee: shared.indicativeSetupCents + termMonths * shared.indicativeMonthlyCents});
+  workstreams.push({label:"Third-party costs passed through at cost",fee:(input.setupPassThroughCents ?? 0)+termMonths*(input.monthlyPassThroughCents ?? 0)});
   return quoteSchema.safeParse({
     workstreams: workstreams.filter(row => row.fee > 0).map(row => ({label: row.label, amount: (row.fee / 100).toFixed(2)})),
     installments,

@@ -602,6 +602,7 @@ export type StatementRevision = {version:number;status:string;content:{
   additionalHourlyCents:number;amends:number|null;execution?:{documentId:string;sha256:string;approvedVersion:number;retention:string};
 }};
 export interface ClientProposal {
+  statementsOfWork?:StatementRevision[];
   statementOfWork?:StatementRevision|null;
   commercialTerms?: {
     digest: string;
