@@ -4,6 +4,7 @@ import type { sumFinancialLedger } from "./financialBenefitLedger";
 
 export type ReviewedReportEvidence = {
   measurementVersion: number | null;
+  observations?:ReturnType<typeof import("./observationReview").reviewObservation>[];
   incidents: {reference: string; version: number}[];
   finance: ReturnType<typeof sumFinancialLedger>;
 };
@@ -33,6 +34,8 @@ export function renderValueReport(report: ValueReportInput, revision: number, re
       " documented investment · " + dollars(financial.benefitRecords ? financial.verifiedBenefitCents : null) +
       " verified attributable benefit · " + percentage(financial.roiPercent) + " cumulative ROI" : ""))}
   <section><h2>Performance scorecard</h2><div class="scroll"><table><thead><tr><th>KPI</th><th>Owner</th><th>Baseline</th><th>Projected</th><th>Observed</th><th>Unit</th><th>Attribution</th><th>Evidence</th></tr></thead><tbody>${rows}</tbody></table></div>
+  ${(reviewed?.observations ?? []).map(row=>row ? section(row.label+" · "+row.kpiId,
+    "Measurement revision "+row.version+" · baseline variance "+(row.baselineVariance ?? "unavailable")+" · target variance "+(row.targetVariance ?? "unavailable")+" · forecast variance "+(row.forecastVariance ?? "unavailable")) : "").join("")}
   <p>Measured recovered capacity ${report.sections?.verifiedCapacityHours ?? "unavailable"}${report.sections?.verifiedCapacityHours != null ? " hours" : ""}.</p></section>
   ${section("Implementation activity", report.sections?.implementation)}
   ${section("Operational health", report.sections?.operationalHealth)}

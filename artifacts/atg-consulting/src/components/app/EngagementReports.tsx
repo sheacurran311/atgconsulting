@@ -27,8 +27,24 @@ export default function EngagementReports() {
       }).catch(() => {if (!controller.signal.aborted) setStatus("error");});
     return () => controller.abort();
   }, []);
+  const [seriesKey,setSeriesKey]=useState("");
   const periods = [...new Set(records.map(item => item.period).filter(period => /^\d{4}-\d{2}$/.test(period)))].sort().reverse();
   const visibleRecords = reportPeriod ? records.filter(item => item.period === reportPeriod || !/^\d{4}-\d{2}$/.test(item.period)) : records;
+  const series=new Map<string,{label:string;points:{month:string;observed:number|null;target:number|null}[]}>();
+  for(const record of records){
+    if(record.kind!=="value")continue;
+    for(const row of record.reviewedEvidence?.observations ?? []){
+      if(!row)continue;
+      const key=JSON.stringify([record.workspace,row.workstreamId,row.kpiId]);
+      const group=series.get(key) ?? {label:row.label+" · "+row.kpiId,points:[]};
+      group.points.push({month:record.period,observed:row.observed,target:row.target});
+      series.set(key,group);
+    }
+  }
+  const selected=series.get(seriesKey) ?? Array.from(series.values())[0];
+  const points=selected?.points.filter(point=>!reportPeriod || point.month<=reportPeriod).sort((a,b)=>a.month.localeCompare(b.month)) ?? [];
+  const minimum=Math.min(0,...points.flatMap(p=>[p.observed ?? 0,p.target ?? 0]));
+  const maximum=Math.max(1,...points.flatMap(p=>[p.observed ?? 0,p.target ?? 0]));
   const queryHistory = new Map<string, Array<{period: string; date: string; mention: boolean; citations: number; limitations?: string}>>();
   for (const item of records) {
     if (item.kind !== "seo") continue;
@@ -51,6 +67,15 @@ export default function EngagementReports() {
         <option value="">All months</option>{periods.map(period => <option key={period} value={period}>{period}</option>)}
       </select>
     </label>}
+    {selected && <section className="space-y-2 rounded-xl border p-4"><h3 className="font-semibold">Workstream outcomes</h3>
+      <label className="block text-sm">Workstream and KPI<select className="field-input w-full" value={series.has(seriesKey)?seriesKey:[...series.keys()][0]} onChange={e=>setSeriesKey(e.target.value)}>
+        {[...series].map(([key,row])=><option key={key} value={key}>{row.label}</option>)}</select></label>
+      {points.length===0 && <p>No reviewed observations through this month.</p>}
+      {points.map(point=><div key={point.month} className="space-y-1 text-sm">
+        <p>{point.month} · Observed {point.observed ?? "Unavailable"} · Target {point.target ?? "Unavailable"}</p>
+        {point.observed!==null && <div aria-hidden="true" className="relative h-2 rounded bg-canvas-2"><div className="absolute h-2 rounded bg-blue" style={{left:(Math.min(0,point.observed)-minimum)/(maximum-minimum)*100+"%",width:Math.abs(point.observed)/(maximum-minimum)*100+"%"}}/></div>}
+      </div>)}
+    </section>}
     {queryHistory.size > 0 && <section className="space-y-3 rounded-xl border border-canvas-border bg-canvas-1 p-4">
       <h3 className="font-semibold">Repeat answer-engine observations</h3>
       <p className="text-sm">Each result describes an individual sample. Results can vary between runs.</p>
@@ -84,7 +109,7 @@ export default function EngagementReports() {
     </section>}
     {finance.map((summary, index) => <section key={summary.workspace} className="rounded-xl border border-canvas-border bg-canvas-1 p-4">
       <h3 className="mb-2 font-semibold">Cumulative value realization{finance.length > 1 ? " · Engagement " + (index + 1) : ""}</h3>
-      <EngagementFinanceSummary summary={summary} contracted={summary.contractedFeeCents} />
+      <EngagementFinanceSummary summary={summary} contracted={summary.contractedFeeCents} reconciliation={summary.reconciliation} />
     </section>)}
     {baselines.map(baseline => {
       const latest = records.filter((item): item is ReadinessRecord => item.kind === "readiness" && item.workspace === baseline.workspace)

@@ -30,3 +30,7 @@ Starting R3 head: 058acf3fce082f4c1531e5f286ef61eeea7458f3. Main after PR80: 61d
 ## Checkpoint template
 
 Phase; starting SHA; ending SHA; passed criteria; outstanding product tasks; test commands and totals; CI URL/status; UI evidence; security/schema impact; external blockers; explicit gate decision; next task. A phase remains OPEN until its product criteria pass. No placeholder counts or implied production approval.
+
+### P3 working checkpoint
+
+P3 remains open. The observation editor, normalized variance and client trend views are implemented. The observation batch passed 294 API tests and both browser suites. Receipt reconciliation and matching-provider validation followed. Two focused tests passed for normalized observations and invoice, receipt and refund arithmetic. Full phase acceptance is pending. During implementation, run the smallest relevant local check, publish related edits together and run the required full regression at the phase gate. Reuse passing results for identical code.

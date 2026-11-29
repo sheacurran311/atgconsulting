@@ -19,6 +19,7 @@ export const FinancialEntry = z.object({
   attributionMethod: note,
   attributionConfidence: z.enum(["low", "medium", "high"]),
   comparability: note,
+  paymentLink:name.optional(),
   sourceSystem: name,
   sourceAccount: name.optional(),
   sourceRecord: name,
@@ -59,6 +60,7 @@ export function financialEvidenceReferences(entry: FinancialEntryInput) {
 }
 
 export function sharesFinancialSource(first: FinancialEntryInput, second: FinancialEntryInput) {
+  if(first.paymentLink && first.paymentLink===second.paymentLink)return true;
   if (first.sourceAccount && second.sourceAccount &&
       (normalizeFinancialReference(first.sourceSystem) !== normalizeFinancialReference(second.sourceSystem) ||
       normalizeFinancialReference(first.sourceAccount) !== normalizeFinancialReference(second.sourceAccount))) return false;

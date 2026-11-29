@@ -1,10 +1,15 @@
-import { usd, type FinancialSummary } from "@/lib/engagementWorkspace";
+import { usd, type FinancialSummary, type FeeReconciliation } from "@/lib/engagementWorkspace";
 
 const pct = (value: number | null) => value === null ? "Unavailable" : new Intl.NumberFormat("en-US", {maximumFractionDigits: 1}).format(value) + "%";
 
-export function EngagementFinanceSummary({summary, contracted}: {summary: FinancialSummary; contracted?: number | null}) {
+export function EngagementFinanceSummary({summary, contracted,reconciliation}: {reconciliation?:FeeReconciliation;summary: FinancialSummary; contracted?: number | null}) {
   const totals = [
-    ["Accepted proposal fees", usd(contracted ?? null)],
+    ["Accepted proposal fees", usd(contracted ?? reconciliation?.contractedCents ?? null)],
+    ...(reconciliation ? [
+      ["Documented provider invoices",usd(reconciliation.documentedInvoiceCents)],["Open provider invoice balance",usd(reconciliation.documentedInvoiceBalanceCents)],
+      ["Provider receipts before refunds",usd(reconciliation.stripeGrossCents)],["Provider refunds",usd(reconciliation.refundedCents)],
+      ["Additional documented manual receipts, net",usd(reconciliation.manualNetCents)],["Reconciled cash collected",usd(reconciliation.collectedCents)],
+      ["Contracted fees less documented collections",usd(reconciliation.contractedLessCollectedCents)]] : []),
     ["Documented engagement payments", usd(summary.investmentRecords ? summary.feesPaidCents : null)],
     ["Documented incremental expenses", usd(summary.investmentRecords ? summary.expenseCents : null)],
     ["Documented client investment", usd(summary.investmentCents)],

@@ -125,6 +125,11 @@ export function EngagementRecord({record}: {record: Exclude<WorkspaceRecord, {ki
           <Fact label="Baseline">{valueText(metric.baseline)} · {metric.baselineStart} to {metric.baselineEnd}</Fact>
           <Fact label="Projected and observed">{valueText(metric.projected)} projected · {valueText(metric.observed)} observed</Fact>
           <Fact label="Observation period">{metric.observationStart} to {metric.observationEnd}</Fact>
+          {record.reviewedEvidence?.observations?.[index] && <Fact label="Approved workstream comparison">
+            {record.reviewedEvidence.observations[index]!.label} · Plan v{record.reviewedEvidence.observations[index]!.version}<br/>
+            Variance from target {valueText(record.reviewedEvidence.observations[index]!.targetVariance)} ·
+            Variance from forecast {valueText(record.reviewedEvidence.observations[index]!.forecastVariance)}
+          </Fact>}
           <Fact label="Observed change">{valueText(calculation.observedChanges[index])}</Fact>
           <Fact label="Attribution confidence">{metric.attribution}</Fact>
           <Fact label="Baseline evidence"><EvidenceNote value={metric.baselineEvidence} /></Fact>

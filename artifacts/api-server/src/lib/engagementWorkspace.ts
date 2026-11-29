@@ -130,9 +130,12 @@ const evidence = z.object({
 }).strict();
 
 const kpi = z.object({
-  name, unit: z.enum(["hours", "count", "percent", "USD", "minutes"]), direction: z.enum(["increase", "decrease"]),
-  owner: name, baseline: z.number().finite().nonnegative().max(1e9).nullable(), baselineStart: date, baselineEnd: date,
-  projected: z.number().finite().nonnegative().max(1e9).nullable(), observed: z.number().finite().nonnegative().max(1e9).nullable(),
+  planMetric:z.object({version:z.number().int().positive(),kpiId:name,workstreamId:z.string().uuid()}).strict().optional(),
+  sample:z.object({count:z.number().int().nonnegative(),denominator:z.number().finite().positive().nullable(),basis:z.enum(["reported","per-unit"]),
+    reviewedOn:date,workload:text,method:text}).strict().optional(),
+  name, unit: z.enum(["hours", "count", "score", "percent", "USD", "minutes"]), direction: z.enum(["increase", "decrease"]),
+  owner: name, baseline: z.number().finite().min(-1e9).max(1e9).nullable(), baselineStart: date, baselineEnd: date,
+  projected: z.number().finite().min(-1e9).max(1e9).nullable(), observed: z.number().finite().min(-1e9).max(1e9).nullable(),
   observationStart: date, observationEnd: date, baselineEvidence: evidence.nullable(), observationEvidence: evidence.nullable(),
   attribution: z.enum(["unassessed", "low", "medium", "high"]), dependencies: text,
   comparable: z.boolean(),
@@ -144,9 +147,13 @@ const kpi = z.object({
   if (baseline < 0 || observed < 0 || metric.baselineEnd >= metric.observationStart) issue("Enter valid, non-overlapping baseline and observation periods.");
   if (metric.baseline !== null && !metric.baselineEvidence) issue("Baseline values require a source.");
   if (metric.observed !== null && (!metric.observationEvidence || metric.observationEvidence.classification === "estimate")) issue("Observed values require observed evidence.");
-  if (metric.comparable && (baseline !== observed || metric.baseline === null || metric.observed === null ||
+  const perUnit=metric.sample?.basis==="per-unit" && !!metric.sample.denominator && metric.sample.count>0;
+  if(metric.sample && metric.sample.reviewedOn<metric.observationEnd)issue("Review the sample after the observation period ends.");
+  if(metric.comparable && metric.sample && (!metric.sample.count || (metric.sample.basis==="per-unit" && !perUnit)))issue("Comparable samples require observations and a measured denominator.");
+  if(metric.unit!=="USD" && [metric.baseline,metric.projected,metric.observed].some(n=>n!==null && n<0))issue("Use nonnegative operational counts, scores and durations.");
+  if (metric.comparable && ((!perUnit && baseline !== observed) || metric.baseline === null || metric.observed === null ||
     metric.baselineEvidence?.classification === "estimate")) issue("Comparable measurements require evidenced values and equal periods.");
-  if (metric.unit === "percent" && [metric.baseline, metric.projected, metric.observed].some(value => value !== null && value > 100)) issue("Percentage KPI values must be between 0 and 100.");
+  if ((metric.unit === "percent" || metric.unit === "score") && [metric.baseline, metric.projected, metric.observed].some(value => value !== null && value > 100)) issue("Percentage KPI values must be between 0 and 100.");
 });
 
 export const ValueReportInput = z.object({
@@ -182,7 +189,7 @@ export function summarizeValue(report: ValueReportInput) {
     realizedCashCents, netCashCents,
     actualRoiPercent: netCashCents !== null && report.actualCostCents ? netCashCents / report.actualCostCents * 100 : null,
     observedChanges: report.kpis.map(metric => metric.comparable && metric.baseline !== null && metric.observed !== null
-      ? metric.observed - metric.baseline : null),
+      ? (metric.sample?.basis==="per-unit" && metric.sample.denominator ? metric.observed/metric.sample.denominator : metric.observed) - metric.baseline : null),
   };
 }
 

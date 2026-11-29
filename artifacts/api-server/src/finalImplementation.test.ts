@@ -1,3 +1,6 @@
+import {reconcileFees} from "./lib/feeReconciliation";
+import {reviewObservation} from "./lib/observationReview";
+import {ValueReportInput} from "./lib/engagementWorkspace";
 import { conflictingAeoVersions } from "./lib/seoEvidence";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -133,6 +136,18 @@ test("open SLA deadlines count covered time beyond ninety days", () => {
   assert.equal(slaTiming(open, calendar, "UTC", "2026-01-01T00:10:00Z")?.responseStatus, "open");
 });
 
+test("fee reconciliation separates invoice balances and documented cash and removes matched provider receipts",()=>{
+  const receipt={id:"paid",liveMode:true,sessionId:"checkout",invoiceId:"invoice",amountCents:12000,refundedCents:2000,paidAt:new Date()};
+  const entry={...financial,category:"engagement-payment" as const,grossCents:12000,paymentLink:"paid"};
+  const result=reconcileFees(25000,[entry,{...entry,paymentLink:undefined,grossCents:2500}],[
+    receipt,{...receipt,id:"open",invoiceId:"second",amountCents:5000,paidAt:null},{...receipt,id:"test",liveMode:false}]);
+  assert.equal(result.collectedCents,12500);
+  assert.equal(result.matchedRecords,1);
+  assert.equal(result.documentedInvoiceBalanceCents,5000);
+  assert.equal(result.contractedLessCollectedCents,12500);
+  assert.equal(reconcileFees(0,[],[]).collectedCents,null);
+});
+
 test("financial source namespaces distinguish independent ledgers and reserve legacy IDs conservatively", () => {
   const named = {...financial, sourceAccount: "billing-main"};
   assert.equal(sharesFinancialSource(named, {...named, sourceRecord: " Invoice-101 "}), true);
@@ -195,6 +210,26 @@ const plan = MeasurementPlan.parse({
     evidence: "Timed cases", comparableWorkload: "Standard service requests", baseline: null, target: 5,
     baselineStart: "2026-11-01", baselineEnd: "2026-11-23", collectionPlan: "Collect ten baseline timings",
     evidenceClass: "Not yet measurable", attribution: "Compare timed cases", limitations: "Small sample", dependencies: ""}],
+});
+
+test("observations compare normalized values only against the exact reviewed plan and workstream",()=>{
+  const id=randomUUID();
+  const bound={...plan,metrics:plan.metrics.map(metric=>({...metric,baseline:10,estimateWorkstream:{id,version:2}}))};
+  const raw={planMetric:{version:3,kpiId:"processing-time",workstreamId:id},name:"Handling time",unit:"minutes",direction:"decrease",
+    owner:"Operations",baseline:10,projected:6,observed:24,baselineStart:"2026-10-01",baselineEnd:"2026-10-03",observationStart:"2026-11-01",observationEnd:"2026-11-05",
+    baselineEvidence:{classification:"controlled sample",reference:"First batch",capturedOn:"2026-10-03",method:"Timed jobs"},
+    observationEvidence:{classification:"controlled sample",reference:"Second batch",capturedOn:"2026-11-05",method:"Timed jobs"},
+    attribution:"medium",dependencies:"Job complexity",comparable:true,sample:{count:4,denominator:4,basis:"per-unit",reviewedOn:"2026-11-06",workload:"Comparable jobs",method:"Time per job"}};
+  const schema=ValueReportInput.shape.kpis.element;
+  const metric=schema.parse(raw);
+  const result=reviewObservation(metric,bound,3)!;
+  assert.equal(result.observed,6);
+  assert.equal(result.targetVariance,1);
+  assert.equal(result.baselineVariance,-4);
+  assert.equal(result.forecastVariance,0);
+  assert.equal(reviewObservation(metric,bound,4),null);
+  assert.equal(reviewObservation({...metric,comparable:false},bound,3)?.targetVariance,null);
+  assert.equal(schema.safeParse({...raw,sample:{...raw.sample,denominator:null}}).success,false);
 });
 
 test("PostgreSQL revision routes keep published evidence private and enforce immutable reviewed relationships", {

@@ -1,3 +1,5 @@
+import {workspaceFees} from "../lib/feeReconciliation";
+import {reviewObservation} from "../lib/observationReview";
 import { randomUUID } from "node:crypto";
 import { conflictingAeoVersions } from "../lib/seoEvidence";
 import { lockClientGovernance } from "../lib/clientGovernanceLock";
@@ -106,6 +108,12 @@ function clientRecord(row: Parameters<typeof record>[0]) {
     recommendations: summary.recommendations, scores}};
 }
 
+async function activeReportPlan(db:Database,scope:Workspace){
+  const proposal=await db.discoveryProposal.findUnique({where:{discoveryIntakeId:scope.workspace}});
+  const binding=proposal && await contractBindingFor(db,scope,proposal.id);
+  const row=await db.engagementRevision.findFirst({where:{...scope,kind:"measurement",status:"published",version:binding?.measurementVersion},orderBy:{version:"desc"}});
+  return row && {version:row.version,metrics:MeasurementPlan.parse(JSON.parse(row.content)).metrics};
+}
 async function approvedFinancialEntries(db: Database, scope: Workspace) {
   return db.engagementRevision.findMany({
     where: {...scope, kind: "financial", status: "published"}, distinct: ["period"], orderBy: {version: "desc"},
@@ -175,6 +183,8 @@ export function createEngagementWorkspaceRouter(
       }))?.version ?? null,
       executedSlaVersions: executedSlas.map(row => row.version),
       financialSummary: sumFinancialLedger(ledger.map(item => FinancialEntry.parse(JSON.parse(item.content)))),
+      reportPlan:await activeReportPlan(prisma,scope),
+      feeReconciliation:await workspaceFees(prisma,scope,ledger.map(row=>FinancialEntry.parse(JSON.parse(row.content)))),
       signedDocuments:await prisma.document.findMany({where:{clientId:scope.clientId,contentSha256:{not:null},visibleToClient:true},
         orderBy:{createdAt:"desc"},select:{id:true,title:true}}),
       reviewedOpportunities:(await prisma.engagementRevision.findMany({where:{...scope,kind:"opportunity",status:"reviewed"},
@@ -275,6 +285,13 @@ export function createEngagementWorkspaceRouter(
         if (!sla) return "incident-agreement";
         if (latest && SlaIncident.parse(JSON.parse(latest.content)).slaVersion !== incident.slaVersion) return "incident-agreement";
       }
+      if(kind.data==="financial"){
+        const entry=FinancialEntry.parse(content.data);
+        if(entry.paymentLink){
+          const proposal=await db.discoveryProposal.findUnique({where:{discoveryIntakeId:scope.workspace}});
+          if(entry.category!=="engagement-payment" || !proposal || !await db.quoteInstallment.findFirst({where:{id:entry.paymentLink,clientId:scope.clientId,proposalId:proposal.id,liveMode:true,paidAt:{not:null}}}))return "payment-link";
+        }
+      }
       if (kind.data === "financial" && latest) {
         const prior = FinancialEntry.parse(JSON.parse(latest.content));
         const entry = FinancialEntry.parse(content.data);
@@ -297,6 +314,7 @@ export function createEngagementWorkspaceRouter(
     });
     if (outcome === "missing") { reply(res, 404, "Client engagement not found."); return; }
     if(outcome==="opportunity-mismatch"){reply(res,422,"Use the reviewed opportunity’s service and selected workflow specification.");return;}
+    if(outcome==="payment-link"){reply(res,422,"Choose a paid installment from this engagement.");return;}
     if (outcome === "invalid-provenance") { reply(res, 422, "Review the pricing fields and their source references."); return; }
     if (outcome === "incident-agreement") { reply(res, 409, "Use the executed SLA revision governing this incident."); return; }
     if (outcome === "financial-identity") { reply(res, 409, "A ledger entry keeps its original source, period, and category. Record a correction or reversal with its own evidence."); return; }
@@ -376,9 +394,12 @@ export function createEngagementWorkspaceRouter(
         const report = ValueReportInput.parse(JSON.parse(latest.content));
         const proposal = scope.workspace === unlinked ? null : await db.discoveryProposal.findUnique({where: {discoveryIntakeId: scope.workspace}});
         const binding = proposal ? await contractBindingFor(db, scope, proposal.id) : null;
-        const plan = binding ? null : await db.engagementRevision.findFirst({
-          where: {...scope, kind: "measurement", status: "published"}, orderBy: {version: "desc"},
-        });
+        const plan = await db.engagementRevision.findFirst({
+          where: {...scope, kind:"measurement",status:"published",version:binding?.measurementVersion},orderBy:{version:"desc"}});
+        const measurement=plan && MeasurementPlan.parse(JSON.parse(plan.content));
+        const observations=report.kpis.map(row=>plan && measurement && row.planMetric ? reviewObservation(row,measurement,plan.version) : null);
+        if(report.kpis.some((row,i)=>row.planMetric && !observations[i]))return "observation-source";
+        if(measurement?.metrics.some(m=>m.estimateWorkstream) && report.kpis.some(row=>!row.planMetric))return "observation-source";
         const incidentRows = await db.engagementRevision.findMany({where: {...scope, kind: "sla-incident", status: "published"},
           distinct: ["period"], orderBy: {version: "desc"}});
         const financialRows = (await approvedFinancialEntries(db, scope)).filter(row =>
@@ -390,7 +411,7 @@ export function createEngagementWorkspaceRouter(
           return month === report.period ? [row] : [];
         });
         await db.engagementRevision.create({data: {...where, kind: "value-evidence", version: latest.version + 1, status: "internal",
-          content: JSON.stringify({measurementVersion: binding?.measurementVersion ?? plan?.version ?? null,
+          content: JSON.stringify({observations,measurementVersion: binding?.measurementVersion ?? plan?.version ?? null,
             incidents: incidents.map(row => ({reference: row.period, version: row.version})),
             finance: sumFinancialLedger(financialRows.map(row => FinancialEntry.parse(JSON.parse(row.content))))}),
           actorUserId: actor.id}});
@@ -414,6 +435,7 @@ export function createEngagementWorkspaceRouter(
     if (outcome === "missing") { reply(res, 404, "Client engagement not found."); return; }
     if (outcome === "incident-agreement") { reply(res, 409, "An executed SLA is required before publishing incident performance."); return; }
     if (outcome === "aeo-conflict") {reply(res, 409, "The question, platform, model or location changed. Use a new query version."); return;}
+    if(outcome==="observation-source"){reply(res,422,"Match each observation to its approved measurement plan, workstream, direction and unit.");return;}
     if (outcome === "duplicate-financial") { reply(res, 409, "This financial evidence is already counted in the engagement. Revise the original record."); return; }
     if (outcome === "evidence") { reply(res, 422, "Record evidence for at least one readiness dimension before publication."); return; }
     if (outcome === "proposal") {reply(res, 409, "Link an accepted proposal before publishing a change order."); return;}
@@ -537,11 +559,13 @@ export function createEngagementWorkspaceRouter(
       group.push(FinancialEntry.parse(JSON.parse(row.content)));
       financialScopes.set(row.workspace, group);
     }
-    const finance = await Promise.all([...financialScopes.entries()].map(async ([workspace, entries]) => {
-      const proposal = workspace === unlinked ? null : await prisma.discoveryProposal.findUnique({where: {discoveryIntakeId: workspace}});
-      const quote = proposal?.acceptedAt ? savedQuote(proposal.investment) : null;
-      return {workspace, contractedFeeCents: quote ? quote.workstreams.reduce((sum, row) => sum + cents(row.amount), 0) : null, ...sumFinancialLedger(entries)};
+    const financeRows=await Promise.all(sites.map(async workspace=>{
+      const entries=financialScopes.get(workspace) ?? [];
+      const reconciliation=await workspaceFees(prisma,{clientId:actor.clientId!,workspace},entries);
+      return entries.length || reconciliation.contractedCents!==null || reconciliation.providerRecords ?
+        {workspace,contractedFeeCents:reconciliation.contractedCents,reconciliation,...sumFinancialLedger(entries)} : null;
     }));
+    const finance=financeRows.filter(row=>row!==null);
     const baselines = await prisma.engagementRevision.findMany({
       where: {clientId: actor.clientId, workspace: {in: [unlinked, ...intakes.map(intake => intake.id)]},
         kind: "readiness", status: "published"},

@@ -28,6 +28,7 @@ export function EngagementFinancialEditor({entry, onChange, existing}: {
         <TextField label="Source account or ledger namespace (optional)" value={entry.sourceAccount ?? ""} onChange={sourceAccount => assign({sourceAccount: sourceAccount.trim() ? sourceAccount : undefined})} />
         <TextField label="Stable source record ID" value={entry.sourceRecord} onChange={sourceRecord => assign({sourceRecord})} />
       </>}
+      {entry.category==="engagement-payment" && <TextField label="Matching provider installment ID" value={entry.paymentLink ?? ""} onChange={v=>assign({paymentLink:v || undefined})}/>}
       <NumericField label="Documented gross financial change (USD)" min={-1e9} currency value={entry.grossCents}
         onChange={grossCents => assign({grossCents: grossCents ?? 0, ...(cost ? {attributableCents: grossCents ?? 0} : {})})} />
       {entry.category === "incremental-revenue" && <>

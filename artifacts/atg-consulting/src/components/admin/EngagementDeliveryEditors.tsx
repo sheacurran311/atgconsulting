@@ -147,7 +147,7 @@ function EvidenceEditor({title, value, onChange, financial}: {
   </fieldset>;
 }
 
-export function ValueEditor({value, onChange}: {value: ValueReportInput; onChange: (value: ValueReportInput) => void}) {
+export function ValueEditor({value,onChange,plan,config}: {plan?:{version:number;metrics:import("@/lib/engagementWorkspace").MeasurementPlanInput["metrics"]}|null;config?:import("@/lib/engagementWorkspace").MeasurementConfig;value: ValueReportInput; onChange: (value: ValueReportInput) => void}) {
   const set = <K extends keyof ValueReportInput>(key: K, next: ValueReportInput[K]) => onChange({...value, [key]: next});
   return <>
     <div className={card}>
@@ -185,13 +185,31 @@ export function ValueEditor({value, onChange}: {value: ValueReportInput; onChang
       return <fieldset key={index} className={card}>
         <legend className="px-1 font-bold">KPI {index + 1}</legend>
         <div className={formGrid}>
+          {plan && <SelectField label="Approved measurement source" value={metric.planMetric ? metric.planMetric.kpiId+"@"+metric.planMetric.workstreamId : ""}
+            choices={[{value:"",label:"Choose approved KPI and workstream"},...plan.metrics.filter(m=>m.estimateWorkstream).map(m=>({value:m.kpiId+"@"+m.estimateWorkstream!.id,label:m.workstream+" · "+m.kpiId+" · v"+plan.version}))]}
+            onChange={id=>{const m=plan.metrics.find(m=>m.kpiId+"@"+m.estimateWorkstream?.id===id);
+              const def=config?.registry.find(k=>k.id===m?.kpiId);
+              if(m?.estimateWorkstream && def)set("kpis",value.kpis.map((row,i)=>i===index ? {...row,name:def.name,unit:def.unit==="%"?"percent":def.unit,
+                owner:m.owner,direction:def.direction,baseline:m.baseline,baselineStart:m.baselineStart,baselineEnd:m.baselineEnd,
+                planMetric:{version:plan.version,kpiId:m.kpiId,workstreamId:m.estimateWorkstream!.id}}:row));
+              else change("planMetric",undefined);
+            }}/>}
+          {metric.sample ? <>
+            <NumericField label="Sample size" value={metric.sample.count} onChange={count=>change("sample",{...metric.sample!,count:count ?? 0})}/>
+            <SelectField label="Normalization basis" value={metric.sample.basis} choices={choices(["reported","per-unit"] as const)}
+              onChange={basis=>change("sample",{...metric.sample!,basis})}/>
+            {metric.sample.basis==="per-unit" && <NumericField label="Measured denominator" value={metric.sample.denominator} onChange={denominator=>change("sample",{...metric.sample!,denominator})}/>}
+            <TextField label="Comparable workload" value={metric.sample.workload} onChange={workload=>change("sample",{...metric.sample!,workload})}/>
+            <TextField label="Attribution methodology and scope changes" value={metric.sample.method} onChange={method=>change("sample",{...metric.sample!,method})}/>
+            <TextField label="Observation review date" type="date" value={metric.sample.reviewedOn} onChange={reviewedOn=>change("sample",{...metric.sample!,reviewedOn})}/>
+          </> : <button type="button" className="btn-ghost" onClick={()=>change("sample",{count:0,denominator:null,basis:"reported",workload:"",method:"",reviewedOn:""})}>Record observation sample</button>}
           <TextField label="KPI name" value={metric.name} onChange={next => change("name", next)} />
           <TextField label="KPI owner" value={metric.owner} onChange={next => change("owner", next)} />
-          <SelectField label="Unit" value={metric.unit} choices={choices(["hours", "count", "percent", "USD", "minutes"] as const)} onChange={next => change("unit", next)} />
+          <SelectField label="Unit" value={metric.unit} choices={choices(["hours", "count", "score", "percent", "USD", "minutes"] as const)} onChange={next => change("unit", next)} />
           <SelectField label="Desired direction" value={metric.direction} choices={choices(["increase", "decrease"] as const)} onChange={next => change("direction", next)} />
-          <NumericField label="Baseline value" value={metric.baseline} onChange={next => change("baseline", next)} />
-          <NumericField label="Projected value" value={metric.projected} onChange={next => change("projected", next)} />
-          <NumericField label="Observed value" value={metric.observed} onChange={next => change("observed", next)} />
+          <NumericField min={metric.unit==="USD" ? -1e9 : 0} label="Baseline value" value={metric.baseline} onChange={next => change("baseline", next)} />
+          <NumericField min={metric.unit==="USD" ? -1e9 : 0} label="Projected value" value={metric.projected} onChange={next => change("projected", next)} />
+          <NumericField min={metric.unit==="USD" ? -1e9 : 0} label="Observed value" value={metric.observed} onChange={next => change("observed", next)} />
           <SelectField label="Attribution confidence" value={metric.attribution}
             choices={choices(["unassessed", "low", "medium", "high"] as const)} onChange={next => change("attribution", next)} />
           {([["baselineStart", "Baseline start"], ["baselineEnd", "Baseline end"], ["observationStart", "Observation start"],

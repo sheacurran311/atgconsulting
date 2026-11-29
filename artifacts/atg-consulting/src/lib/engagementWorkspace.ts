@@ -13,7 +13,8 @@ export type { FinancialEntryInput, SlaIncident };
 export type PublishedIncident = Pick<SlaIncident, "reference" | "title" | "severity" | "slaVersion" | "reportedAt" |
   "acknowledgedAt" | "respondedAt" | "restoredAt" | "resolvedAt" | "exceptions"> & {workspace: string; timing: ReturnType<typeof slaTiming>};
 export type FinancialSummary = ReturnType<typeof sumFinancialLedger>;
-export type ClientFinancialSummary = FinancialSummary & {workspace: string; contractedFeeCents: number | null};
+export type FeeReconciliation=ReturnType<typeof import("../../../api-server/src/lib/feeReconciliation").reconcileFees>;
+export type ClientFinancialSummary = FinancialSummary & {reconciliation?:FeeReconciliation;workspace: string; contractedFeeCents: number | null};
 
 export type { MeasurementPlanInput, OpportunityReview, ReadinessReview };
 export type MeasurementConfig = {registry: typeof kpiRegistry; registryVersion: number; readinessRubric: typeof readinessRubric;
