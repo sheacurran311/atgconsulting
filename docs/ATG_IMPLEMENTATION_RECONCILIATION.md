@@ -4,7 +4,7 @@ Use the [phase-gated implementation protocol](qa/ATG_R4_PHASE_GATED_IMPLEMENTATI
 
 P0 passed. See the [baseline checkpoint](qa/checkpoints/P0.md).
 
-P1 passed on `cbafbf3`. [P1 checkpoint](qa/checkpoints/P1.md). P2 begins with service-specific discovery and review-source history.
+P1 passed on `cbafbf3`. [P1 checkpoint](qa/checkpoints/P1.md). The [P2 checkpoint](qa/checkpoints/P2.md) records discovery, measurement links, negotiated terms, signed custody and agreement lifecycle evidence.
 
 # ATG Consulting implementation reconciliation
 

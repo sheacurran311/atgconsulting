@@ -2,7 +2,7 @@
 
 The [R4 phase-gated implementation protocol](qa/ATG_R4_PHASE_GATED_IMPLEMENTATION.md) and [phase execution ledger](qa/ATG_R4_PHASE_EXECUTION_LEDGER.md) are mandatory execution instructions. The original commercial roadmap below remains the scope authority and historical workstream reference; its dates and phase ordering are superseded by the R4 product phases. Complete every applicable phase acceptance criterion, including UI, tests, security and evidence; update this master plan and the canonical reconciliation before advancing. Continue automatically until all product gates pass; external staging/provider/owner gates are tracked separately. The next session resumes the first unpassed phase. No outreach, production deployment or main merge is authorized.
 
-P1 passed on `cbafbf3`. [P1 checkpoint](qa/checkpoints/P1.md). P2 begins with service-specific discovery and review-source history.
+P1 passed on `cbafbf3`. [P1 checkpoint](qa/checkpoints/P1.md). The [P2 checkpoint](qa/checkpoints/P2.md) records discovery, measurement links, negotiated terms, signed custody and agreement lifecycle evidence.
 
 ## R4 phase status
 
@@ -10,8 +10,8 @@ P1 passed on `cbafbf3`. [P1 checkpoint](qa/checkpoints/P1.md). P2 begins with se
 |---|---|---|
 | P0 | Conflict reconciliation and baseline | PRODUCT_GATE_PASSED at 51091b8. Linux and CI each passed 285 API tests and both responsive suites. [Evidence](qa/checkpoints/P0.md) |
 | P1 | Catalog and specifications | PRODUCT_GATE_PASSED at cbafbf3 |
-| P2 | Commercial and delivery identity | IN_PROGRESS |
-| P3 | Value realization and SLA | OPEN |
+| P2 | Commercial and delivery identity | PRODUCT_GATE_PASSED at 91de9f6 |
+| P3 | Value realization and SLA | IN_PROGRESS |
 | P4 | Managed delivery and fractional leadership | OPEN |
 | P5 | Founder operations | OPEN |
 | P6 | CRM, acquisition and SEO/AEO | OPEN |
