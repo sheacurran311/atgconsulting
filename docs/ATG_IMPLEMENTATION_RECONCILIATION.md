@@ -14,6 +14,8 @@ P5 passed its gate at `a3800a7` with reconciled admin-only monthly cash, deliver
 
 P6 passed its qualifying CI on the application tree `2344730` and implements bounded CRM reconciliation, exact Gmail evidence, acquisition cohorts and reviewed search snapshots. See the [P6 checkpoint](qa/checkpoints/P6.md).
 
+P7 is locally verified for interactive prospecting and inbound visibility, five guides, founder portfolio, printable packet and the [UI matrix](qa/ATG_R4_UI_MATRIX.md). See the [P7 checkpoint](qa/checkpoints/P7.md).
+
 # ATG Consulting implementation reconciliation
 
 November 26, 2026 · Feature branch `feat/ai-transformation-phase-1` · PR #81
