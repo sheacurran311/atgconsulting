@@ -12,7 +12,7 @@ P1 passed on `cbafbf3`. [P1 checkpoint](qa/checkpoints/P1.md). The [P2 checkpoin
 | P1 | Catalog and specifications | PRODUCT_GATE_PASSED at cbafbf3 |
 | P2 | Commercial and delivery identity | PRODUCT_GATE_PASSED at 91de9f6 |
 | P3 | Value realization and SLA | PRODUCT_GATE_PASSED at `1e22c77`. Frozen accepted KPIs, cash and SLA cutoffs, explicit coverage, and private delivery contribution are recorded in the [P3 checkpoint](qa/checkpoints/P3.md). |
-| P4 | Managed delivery and fractional leadership | LOCALLY_VERIFIED at `15d3248`, pending qualifying CI. See the [P4 checkpoint](qa/checkpoints/P4.md). |
+| P4 | Managed delivery and fractional leadership | PRODUCT_GATE_PASSED at `15d3248`. See the [P4 checkpoint](qa/checkpoints/P4.md). |
 | P5 | Founder operations | OPEN |
 | P6 | CRM, acquisition and SEO/AEO | OPEN |
 | P7 | Marketing, education and complete UI | OPEN |

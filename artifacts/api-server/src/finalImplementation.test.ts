@@ -1,3 +1,4 @@
+import { createOwnerMetricsRouter } from "./routes/ownerMetrics";
 import {reconcileFees} from "./lib/feeReconciliation";
 import {reviewObservation} from "./lib/observationReview";
 import {ValueReportInput} from "./lib/engagementWorkspace";
@@ -444,7 +445,7 @@ test("P3 publishes and reopens the original normalized KPI, reconciled cash and 
     next();
   };
   const app = express().post("/stripe/live", express.raw({type: "application/json"}), quoteLiveWebhook)
-    .use(express.json(), createEngagementWorkspaceRouter([auth], [auth]), createPortalRouter(auth), createDeliveryMilestonesRouter([auth]));
+    .use(express.json(), createEngagementWorkspaceRouter([auth], [auth]), createPortalRouter(auth), createDeliveryMilestonesRouter([auth]), createOwnerMetricsRouter(auth));
   const api = request(app);
   const base = "/admin/clients/" + clientId + "/engagement-workspace/" + intake.id;
   const clientBase = "/client/engagement-workspace/" + intake.id + "/value/";
@@ -719,9 +720,25 @@ test("P3 publishes and reopens the original normalized KPI, reconciled cash and 
     await save("financial", reverse);
     await publish("financial", reverse.reference);
     const cost = {...source, reference: "COST-P3", category: "delivery-cost", title: "private-delivery-cost", sourceRecord: "private-delivery-ledger",
-      financialPeriod: "2025-10", eventOn: "2025-10-29", grossCents: 25000, attributableCents: 25000, delivery: {kind: "implementation", hours: 5}};
+      financialPeriod: "2025-10", eventOn: "2025-10-29", grossCents: 25000, attributableCents: 25000, delivery: {kind: "implementation", hours: 5, benchmarkApprovalReference: "private-benchmark-approval"}};
     await save("financial", cost);
     await publish("financial", cost.reference);
+    const ownerPath = "/admin/owner-metrics";
+    await api.get(ownerPath).query({period: "2025-10"}).set("x-fixture", "client").expect(403);
+    await api.get(ownerPath).query({period: "2025-19"}).set("x-fixture", "admin").expect(422);
+    const ownerOctoberPeriod = (await api.get(ownerPath).query({period: "2025-10"}).set("x-fixture", "admin").expect(200)).body.periodFinance;
+    assert.deepEqual(ownerOctoberPeriod.benchmark, {sampleSize: 1, averageHours: null, averageCostCents: null});
+    assert.doesNotMatch(JSON.stringify(ownerOctoberPeriod.benchmark), /private-benchmark/);
+    const ownerOctober = ownerOctoberPeriod.rows.find((row: {workspace: string}) => row.workspace === intake.id);
+    assert.deepEqual([ownerOctober.receivedCents, ownerOctober.refundsCents, ownerOctober.netCashCents,
+      ownerOctober.actualCostCents, ownerOctober.contributionCents], [100000, 0, 100000, 25000, 75000]);
+    assert.ok(ownerOctober.sources.ledger.some((row: {reference: string}) => row.reference === "PAY-P3"));
+    const ownerNovember = (await api.get(ownerPath).query({period: "2025-11"}).set("x-fixture", "admin").expect(200))
+      .body.periodFinance.rows.find((row: {workspace: string}) => row.workspace === intake.id);
+    assert.deepEqual([ownerNovember.receivedCents, ownerNovember.refundsCents, ownerNovember.netCashCents], [0, 20000, -20000]);
+    const ownerDecember = (await api.get(ownerPath).query({period: "2025-12"}).set("x-fixture", "admin").expect(200))
+      .body.periodFinance.rows.find((row: {workspace: string}) => row.workspace === intake.id);
+    assert.deepEqual([ownerDecember.invoiceCents, ownerDecember.openManualInvoiceCents, ownerDecember.netCashCents], [50000, 40000, 10000]);
     const operatorFinance = (await api.get(base).set("x-fixture", "admin").expect(200)).body;
     assert.deepEqual([operatorFinance.feeReconciliation.manualInvoiceCents, operatorFinance.feeReconciliation.manualInvoiceBalanceCents,
       operatorFinance.feeReconciliation.collectedCents], [50000, 40000, 90000]);

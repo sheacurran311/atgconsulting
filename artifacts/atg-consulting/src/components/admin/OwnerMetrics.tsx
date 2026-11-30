@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { adminJson } from "@/lib/adminWork";
 import { usd } from "@/lib/engagementWorkspace";
-import { card, formGrid, NumericField } from "./EngagementFields";
+import { OwnerPeriod, type OwnerPeriodData } from "./OwnerPeriod";
+import { card, formGrid, NumericField, TextField } from "./EngagementFields";
 
 type Metrics = {
   advisoryPortfolio?: {clientId: string; workspace: string; company: string | null; title: string; version: number; period: string;
@@ -11,34 +12,41 @@ type Metrics = {
   asOf: string; completeProposalCoverage: boolean; pipeline: Record<string, number>;
   funnel: {completedIntakes: number; completedFitCalls: number; upcomingConsultations: number; heldConsultations: number; suppressedIdentities: number};
   proposals: {draft: number; approvedAwaitingAcceptance: number; accepted: number; indicativeDraftCents: number; offeredCents: number; contractedCents: number};
-  collection: {stripeRecords: number; stripeNetCents: number; clientLedgerRecords: number; clientLedgerNetCents: number};
+  periodFinance: OwnerPeriodData;
+  calendar: {id: string; title: string; scheduledAt: string; status: string; durationMin: number}[];
+  retention: {retained: number; exited: number; pending: number; renewalRate: number | null};
   delivery: {openMilestones: number; overdueMilestones: number; activeClients: number; acceptedActive: number; modeledAcceptedActive: number;
     estimatedSetupHours: number; estimatedRecurringHours: number; includedAdvisoryHours: number; modeledRecurringFeeCents: number; modeledRecurringContributionCents: number};
 };
 
 export default function OwnerMetrics() {
+  const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
   const [metrics, setMetrics] = useState<Metrics>();
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [available, setAvailable] = useState<number | null>(null);
-  const [overhead, setOverhead] = useState<number | null>(null);
+  const [capacity, setCapacity] = useState<Record<string, Partial<Record<string, number>>>>({});
+  const extras = metrics ? (capacity[metrics.periodFinance.period] ?? {}) : {};
+  const plannedExtras = Object.values(extras).reduce<number>((sum, value) => sum + (value ?? 0), 0);
   const [setup, setSetup] = useState<number | null>(null);
   const [reserve, setReserve] = useState<number | null>(null);
 
   async function load() {
     setLoading(true); setError("");
-    try {setMetrics(await adminJson<Metrics>("/api/admin/owner-metrics"));}
+    try {setMetrics(await adminJson<Metrics>("/api/admin/owner-metrics?period=" + encodeURIComponent(month)));}
     catch (err) {setError(err instanceof Error ? err.message : "Could not load business operations.");}
     finally {setLoading(false);}
   }
 
-  const usable = available !== null && overhead !== null && setup !== null && reserve !== null && metrics
-    ? available - overhead - setup - reserve - metrics.delivery.estimatedRecurringHours : null;
+  const meetingHours = metrics ? metrics.calendar.reduce((sum, item) => sum + item.durationMin, 0) / 60 : null;
+  const usable = available !== null && setup !== null && reserve !== null && metrics
+    ? available - plannedExtras - setup - reserve - (metrics.periodFinance.totals.plannedHours ?? 0) - (meetingHours ?? 0) : null;
   return <section className={card} aria-label="Business operations and founder capacity">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="text-lg font-bold">Business operations</h2>
       <button type="button" className="btn-secondary" disabled={loading} onClick={() => void load()}>{metrics ? "Refresh metrics" : "Load operations metrics"}</button>
     </div>
+    <TextField label="Reporting month (UTC)" type="month" value={month} onChange={setMonth} />
     {loading && <p role="status">Loading operations metrics…</p>}
     {error && <p role="alert">{error}</p>}
     {metrics && <>
@@ -52,8 +60,6 @@ export default function OwnerMetrics() {
           ["Draft proposals", metrics.proposals.draft], ["Approved awaiting acceptance", metrics.proposals.approvedAwaitingAcceptance],
           ["Accepted proposals", metrics.proposals.accepted], ["Draft quoted value (indicative)", usd(metrics.proposals.indicativeDraftCents)],
           ["Approved offered value", usd(metrics.proposals.offeredCents)], ["Accepted proposal value", usd(metrics.proposals.contractedCents)],
-          ["Confirmed live Stripe receipts, net of refunds", usd(metrics.collection.stripeRecords ? metrics.collection.stripeNetCents : null)],
-          ["Reviewed client payment ledger (separate source)", usd(metrics.collection.clientLedgerRecords ? metrics.collection.clientLedgerNetCents : null)],
           ["Active clients", metrics.delivery.activeClients], ["Open assigned milestones", metrics.delivery.openMilestones],
           ["Overdue assigned milestones", metrics.delivery.overdueMilestones],
           ["Modeled active recurring fees per month", usd(metrics.delivery.modeledAcceptedActive ? metrics.delivery.modeledRecurringFeeCents : null)],
@@ -61,7 +67,14 @@ export default function OwnerMetrics() {
           ["Modeled advisory hours per month", metrics.delivery.includedAdvisoryHours],
         ] as const).map(([label, value]) => <div key={label}><dt className="text-sm font-medium">{label}</dt><dd>{value}</dd></div>)}
       </dl>
-      <p className="text-sm">The two receipt sources can overlap. Reconcile them to accounting before totaling cash or open invoices. Recurring and capacity estimates cover {metrics.delivery.modeledAcceptedActive} of {metrics.delivery.acceptedActive} accepted proposals for active clients.</p>
+      <p className="text-sm">Current recurring estimates cover {metrics.delivery.modeledAcceptedActive} of {metrics.delivery.acceptedActive} accepted proposals for active clients.</p>
+      <OwnerPeriod data={metrics.periodFinance} />
+      <section className={card}>
+        <h3 className="font-semibold">Renewal reviews · {metrics.periodFinance.period}</h3>
+        <p className="text-sm">{metrics.retention.retained} renewed · {metrics.retention.exited} ended or handed off · {metrics.retention.pending} pending.</p>
+        <p className="text-sm">Retention among decided reviews {metrics.retention.renewalRate === null ? "Unavailable" :
+          new Intl.NumberFormat("en-US", {style: "percent", maximumFractionDigits: 1}).format(metrics.retention.renewalRate)}.</p>
+      </section>
       <details className="space-y-3">
         <summary className="cursor-pointer font-semibold">Prospect stages</summary>
         {Object.keys(metrics.pipeline).length ? <dl className="grid gap-2 sm:grid-cols-3">{Object.entries(metrics.pipeline).map(([stage, count]) =>
@@ -82,12 +95,19 @@ export default function OwnerMetrics() {
       </details>
       <section className={card}>
         <h3 className="font-semibold">Monthly founder capacity scenario</h3>
-        <p className="text-sm">Modeled recurring commitments account for {metrics.delivery.estimatedRecurringHours} hours per month.
-          Accepted estimates contain {metrics.delivery.estimatedSetupHours} total setup hours. Enter the remaining setup hours you intend to deliver this month.</p>
+        <p className="text-sm">{metrics.periodFinance.totals.plannedHours ?? "Unavailable"} modeled delivery hours · {meetingHours ?? "Unavailable"} calendar hours · {metrics.periodFinance.totals.recordedHours ?? "Unavailable"} recorded delivery hours. Enter additional planned hours outside the modeled commitments.</p>
+        <details>
+          <summary className="cursor-pointer">Consultation calendar</summary>
+          {metrics.calendar.length ? <ul className="space-y-1 text-sm">{metrics.calendar.map(item =>
+            <li key={item.id}>{new Date(item.scheduledAt).toLocaleString()} · {item.title} · {item.durationMin} minutes · {item.status.toLowerCase()}</li>)}</ul> :
+            <p className="text-sm">No consultation records in this month.</p>}
+        </details>
         <div className={formGrid}>
           <NumericField label="Available founder hours" value={available} onChange={setAvailable} />
-          <NumericField label="Planned implementation hours this month" value={setup} onChange={setSetup} />
-          <NumericField label="Sales, discovery and administration hours" value={overhead} onChange={setOverhead} />
+          <NumericField label="Additional planned implementation hours" value={setup} onChange={setSetup} />
+          {["Sales and discovery", "Administration", "Additional advisory", "Additional monitoring", "Additional support"].map(label =>
+            <NumericField key={label} label={label + " hours"} value={extras[label] ?? null} onChange={hours =>
+              setCapacity(current => ({...current, [metrics.periodFinance.period]: {...extras, [label]: hours ?? undefined}}))} />)}
           <NumericField label="Incident reserve hours" value={reserve} onChange={setReserve} />
         </div>
         <p role="status">{usable === null ? "Complete the scenario to see available capacity."

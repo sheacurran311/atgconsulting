@@ -8,7 +8,7 @@ Starting R3 head: 058acf3fce082f4c1531e5f286ef61eeea7458f3. Main after PR80: 61d
 | P1 | PRODUCT_GATE_PASSED | [P1 checkpoint](checkpoints/P1.md), 287 API tests and both browser suites passed. |
 | P2 | PRODUCT_GATE_PASSED | [P2 checkpoint](checkpoints/P2.md) |
 | P3 | PRODUCT_GATE_PASSED | `1e22c77` passed 298 API tests, zero failures/skips, and responsive, database, build and audit checks. [CI](https://github.com/sheacurran311/atgconsulting/actions/runs/46330305515/job/141558339789) · [P3 checkpoint](checkpoints/P3.md). |
-| P4 | LOCALLY_VERIFIED | Candidate `15d3248` with [focused lifecycle, advisory and browser evidence](checkpoints/P4.md). Qualifying CI pending. |
+| P4 | PRODUCT_GATE_PASSED | `15d3248` passed 300 API tests, zero failures/skips, and database, build, browser and audit checks. [CI](https://github.com/sheacurran311/atgconsulting/actions/runs/46332401454/job/141564981831) · [P4 checkpoint](checkpoints/P4.md). |
 | P5 | OPEN | Complete R3-09 |
 | P6 | OPEN | Complete R3-10/11/12 |
 | P7 | OPEN | Complete R3-13/14 |
@@ -35,4 +35,4 @@ Phase; starting SHA; ending SHA; passed criteria; outstanding product tasks; tes
 
 P3-01, P3-02 and P3-03 passed locally and on the candidate CI tree. See the [P3 checkpoint](checkpoints/P3.md) for the exact SHA and evidence. The startup application baseline remains 295 API tests on `535acf5`. P3 adds three checks and one additive migration. Do not rerun this gate simply because an agent resumes.
 
-P4-01, P4-02 and P4-03 are locally verified on candidate `15d3248`. Inspect its qualifying CI and reconcile evidence. Once P4 passes, begin P5-01 using the P3 reconciliation and the P4 fractional time and renewal records. See the [P4 checkpoint](checkpoints/P4.md).
+P4-01, P4-02 and P4-03 passed on the candidate application tree at `15d3248`. Resume P5-01 in `ownerMetrics.ts` by replacing separate Stripe and manual cash totals with P3 reconciliation. Then add private period economics, calendar capacity and retention from the P4 fractional review records. See the [P4 checkpoint](checkpoints/P4.md).

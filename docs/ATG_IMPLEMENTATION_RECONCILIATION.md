@@ -8,7 +8,7 @@ P1 passed on `cbafbf3`. [P1 checkpoint](qa/checkpoints/P1.md). The [P2 checkpoin
 
 P3 passed the product gate at `1e22c77` for R3-03/04/05 and W16/W22/W23/W24. The PostgreSQL fixture covers an amended accepted measurement plan, different sample windows, matched provider/manual cash, a later refund, SLA timing across two periods, and reopening the original report through the admin, client and print routes. The [P3 checkpoint](qa/checkpoints/P3.md) records source paths, exact evidence and the qualifying CI evidence. The next phase is P4, starting with managed activation and revocation. Source-backed manual invoices, reversals and delivery costs are part of the same fixture. Client output excludes internal cost, margin and private source references. Earlier passed phase evidence remains in the [ledger](qa/ATG_R4_PHASE_EXECUTION_LEDGER.md).
 
-P4 candidate `15d3248` adds and locally verifies approved Guided/DIFY implementation stage reviews, current-context activation, tenant-safe health and remediation, reviewed offboarding, and the fractional outcome, hours and renewal workflow. The [P4 checkpoint](qa/checkpoints/P4.md) records targeted results and the current CI gate. Real provider acceptance remains separate.
+P4 passed its product gate at `15d3248` with approved Guided/DIFY implementation stage reviews, current-context activation, tenant-safe health and remediation, reviewed offboarding, and the fractional outcome, hours and renewal workflow. The [P4 checkpoint](qa/checkpoints/P4.md) records targeted results and the passing CI run. Real provider acceptance remains separate.
 
 # ATG Consulting implementation reconciliation
 

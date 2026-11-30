@@ -30,10 +30,12 @@ const bundle = await build({
       import {Router, Route, Switch} from "wouter";
       import Clients from "./src/pages/admin/clients";
       import Reports from "./src/pages/app/reports";
+      import OwnerMetrics from "./src/components/admin/OwnerMetrics";
       import OperatingGuide from "./src/components/app/OperatingGuide";
       import Demo from "./src/components/sections/WorkflowDemonstration";
       createRoot(document.getElementById("root")).render(<Router><Switch>
         <Route path="/admin/clients/:id/:tab?" component={Clients}/>
+        <Route path="/admin/today" component={OwnerMetrics}/>
         <Route path="/app/operations" component={OperatingGuide}/>
         <Route path="/app/reports" component={Reports}/>
         <Route path="/demo" component={Demo}/>
@@ -86,6 +88,7 @@ const evidenceDir = process.env.ATG_REPORT_EVIDENCE;
 if (evidenceDir) await mkdir(evidenceDir, {recursive: true});
 const clientReport = "/api/client/engagement-workspace/intake-a/value/" + reportMonth;
 const adminReport = base + "/intake-a/value";
+const ownerOnly = process.argv.includes("--owner-period");
 const managedOnly = process.argv.includes("--managed-workflow");
 const guidance = {mode: "guided", specification: {id: "route-service-estimates", version: 1},
   reviews: [{stage: "testing", reviewedOn: "2025-10-06", evidence: "private-managed-stage"}]};
@@ -120,6 +123,22 @@ try {
       if (url.pathname === "/api/account" || url.pathname === "/api/client/me") return json({...account, role: clientView ? "CLIENT" : "ADMIN", isAdmin: !clientView});
       if (url.pathname === "/api/admin/clients/client-a") return json(client);
       if (url.pathname === "/api/admin/clients/client-a/prep") return json({});
+      if (url.pathname === "/api/admin/owner-metrics") {
+        assert.equal(url.searchParams.get("period"), "2025-10");
+        const row = {workspace: "intake-a", clientId: "client-a", netCashCents: 100000, actualCostCents: 25000,
+          contributionCents: 75000, marginPercent: 75, plannedCostCents: 20000, recordedHours: 5, plannedHours: 4,
+          invoiceCents: 100000, openManualInvoiceCents: 0, refundsCents: 0, matchedRecords: 1, conflictingRecords: 0,
+          sources: {ledger: [{title: "Actual implementation", reference: "COST-P3", revision: 2, sourceRecord: "period-private", amountCents: 25000}], provider: []}};
+        return json({asOf: "2025-10-30T20:00:00Z", completeProposalCoverage: true, pipeline: {}, funnel: {},
+          proposals: {indicativeDraftCents: 0, offeredCents: 0, contractedCents: 100000}, delivery: {},
+          calendar: [{id: "meeting", title: "Period consultation", scheduledAt: "2025-10-22T18:00:00Z", durationMin: 60, status: "SCHEDULED"}],
+          retention: {retained: 1, exited: 0, pending: 0, renewalRate: 1},
+          periodFinance: {period: "2025-10", rows: [row], unlinkedProviderRecords: 0,
+            benchmark: {sampleSize: 1, averageHours: null, averageCostCents: null}, totals: {
+              quotedCents: null, contractedCents: 100000, recurringFeeCents: null, plannedHours: 4, recordedHours: 5,
+              invoiceCents: 100000, openManualInvoiceCents: 0, receivedCents: 100000, refundsCents: 0, netCashCents: 100000,
+              actualCostCents: 25000, contributionCents: 75000, undatedRefundCents: 0}}});
+      }
       if (url.pathname === adminOps + "/playbooks") return json({playbooks: [{id: "route-service-estimates",
         serviceId: "workflow-engineering", title: guided.title, guided, dfy}]});
       if (url.pathname === adminOps) return json({plan: operatingRecord, governanceHolds: [], managedReviews: [{
@@ -253,6 +272,30 @@ try {
       await noOverflow();
       if (evidenceDir) await page.screenshot({path: path.join(evidenceDir, "client-managed-hold-" + viewport.width + ".png")});
     };
+    const viewOwnerPeriod = async () => {
+      await page.goto("https://fixture.example.invalid/admin/today");
+      await page.getByLabel("Reporting month (UTC)").fill("2025-10");
+      await page.getByRole("button", {name: "Load operations metrics"}).click();
+      await page.getByRole("heading", {name: "Period economics · 2025-10"}).waitFor();
+      await page.getByText("Engagement intake-a · Net collections $1,000.00", {exact: true}).click();
+      await page.getByText(/COST-P3 v2 · period-private/).waitFor();
+      await page.getByText(/Margin 75.0%/).waitFor();
+      await page.getByText("Consultation calendar", {exact: true}).click();
+      await page.getByText(/Period consultation/).waitFor();
+      await page.getByLabel("Available founder hours").fill("4");
+      await page.getByLabel("Additional planned implementation hours").fill("0");
+      await page.getByLabel("Incident reserve hours").fill("1");
+      await page.getByText("Scenario exceeds capacity by 2.0 hours.").waitFor();
+      await noOverflow();
+      if (evidenceDir) await page.screenshot({path: path.join(evidenceDir, "owner-economics-" + viewport.width + ".png")});
+    };
+    if (ownerOnly) {
+      await viewOwnerPeriod();
+      assert.deepEqual(errors, []);
+      console.log("Owner period passed at " + viewport.width + "px");
+      await page.close();
+      continue;
+    }
     if (managedOnly) {
       await viewManagedWorkflow();
       assert.deepEqual(errors, []);
@@ -355,6 +398,7 @@ try {
     assert.equal(accepted, true);
     clientView = false;
     await viewManagedWorkflow();
+    await viewOwnerPeriod();
     assert.deepEqual(errors, []);
     await page.goto("https://fixture.example.invalid/demo");
     await page.getByRole("button", {name: "After", exact: true}).click();
@@ -368,6 +412,6 @@ try {
     });
     await page.close();
   }
-  console.log(managedOnly ? "PASS: managed and advisory workflows at 390px, 768px and 1440px. All HTTP requests used fixtures." : reportOnly ? "PASS: admin and client published report history at 390px, 768px and 1440px. All HTTP requests used fixtures." :
+  console.log(ownerOnly ? "PASS: owner period economics and capacity at 390px, 768px and 1440px." : managedOnly ? "PASS: managed and advisory workflows at 390px, 768px and 1440px. All HTTP requests used fixtures." : reportOnly ? "PASS: admin and client published report history at 390px, 768px and 1440px. All HTTP requests used fixtures." :
   "PASS: admin readiness, opportunity, measurement, finance, pricing, SLA, ROI, advisory and SEO UI, and client report history, readiness and change-order acceptance and public demo interaction at 390px, 768px and 1440px. All HTTP requests used fixtures.");
 } finally {await browser.close();}

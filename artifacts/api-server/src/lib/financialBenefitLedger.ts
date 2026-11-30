@@ -24,7 +24,7 @@ export const FinancialEntry = z.object({
   paymentInvoice: assessmentReference.optional(),
   eventOn: date.optional(),
   delivery: z.object({kind: z.enum(["implementation", "advisory", "support", "monitoring", "pass-through", "other"]),
-    hours: z.number().min(0).max(1000).nullable()}).strict().optional(),
+    hours: z.number().min(0).max(1000).nullable(), benchmarkApprovalReference: name.optional()}).strict().optional(),
   reversalOf: assessmentReference.optional(),
   sourceSystem: name,
   sourceAccount: name.optional(),

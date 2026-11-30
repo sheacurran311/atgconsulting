@@ -55,6 +55,8 @@ export function EngagementFinancialEditor({entry, onChange, existing, sources}: 
         <SelectField label="Delivery cost category" value={entry.delivery.kind}
           choices={ (["implementation", "advisory", "support", "monitoring", "pass-through", "other"] as const).map(value => ({value, label: value}))}
           onChange={kind => assign({delivery: {...entry.delivery!, kind}})}/>
+        <TextField label="Written permission for de-identified benchmarking (optional)" value={entry.delivery.benchmarkApprovalReference ?? ""}
+          onChange={reference => assign({delivery: {...entry.delivery!, benchmarkApprovalReference: reference.trim() || undefined}})}/>
         <NumericField label="Actual delivery hours" value={entry.delivery.hours} onChange={hours => assign({delivery: {...entry.delivery!, hours}})}/>
       </>}
       <NumericField label="Documented gross financial change (USD)" min={-1e9} currency value={entry.grossCents}
