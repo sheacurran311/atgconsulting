@@ -8,7 +8,7 @@ Starting R3 head: 058acf3fce082f4c1531e5f286ef61eeea7458f3. Main after PR80: 61d
 | P1 | PRODUCT_GATE_PASSED | [P1 checkpoint](checkpoints/P1.md), 287 API tests and both browser suites passed. |
 | P2 | PRODUCT_GATE_PASSED | [P2 checkpoint](checkpoints/P2.md) |
 | P3 | PRODUCT_GATE_PASSED | `1e22c77` passed 298 API tests, zero failures/skips, and responsive, database, build and audit checks. [CI](https://github.com/sheacurran311/atgconsulting/actions/runs/46330305515/job/141558339789) · [P3 checkpoint](checkpoints/P3.md). |
-| P4 | IN_PROGRESS | P4-01 starts at the Guided/DIFY operating guide and managed activation paths. Complete R3-07/08. |
+| P4 | LOCALLY_VERIFIED | Candidate `15d3248` with [focused lifecycle, advisory and browser evidence](checkpoints/P4.md). Qualifying CI pending. |
 | P5 | OPEN | Complete R3-09 |
 | P6 | OPEN | Complete R3-10/11/12 |
 | P7 | OPEN | Complete R3-13/14 |
@@ -35,4 +35,4 @@ Phase; starting SHA; ending SHA; passed criteria; outstanding product tasks; tes
 
 P3-01, P3-02 and P3-03 passed locally and on the candidate CI tree. See the [P3 checkpoint](checkpoints/P3.md) for the exact SHA and evidence. The startup application baseline remains 295 API tests on `535acf5`. P3 adds three checks and one additive migration. Do not rerun this gate simply because an agent resumes.
 
-Next: P4-01, verify and harden the ordinary Guided/DIFY operating guide from saved draft through published review and client acceptance. Trace accepted delivery milestone verification and revocation on a revised Business Context Profile. Then continue guided assistance, managed observability and fractional outcome evidence under R3-07/08.
+P4-01, P4-02 and P4-03 are locally verified on candidate `15d3248`. Inspect its qualifying CI and reconcile evidence. Once P4 passes, begin P5-01 using the P3 reconciliation and the P4 fractional time and renewal records. See the [P4 checkpoint](checkpoints/P4.md).
