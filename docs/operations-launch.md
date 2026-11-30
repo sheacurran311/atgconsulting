@@ -1,5 +1,7 @@
 # AI services and operations launch
 
+For draft PR #81, use the [P8 checkpoint](qa/checkpoints/P8.md) for current product verification, staging prerequisites and release holds. The populated-base replay runs only on disposable PostgreSQL. Before an authorized release, compare the exact deployed schema to the approved application SHA, review the additive SQL and index locks, back up the environment and verify a restore in isolation. Application rollback retains the additive records. The release notes below describe earlier delivery work.
+
 For the current admin, native workflow and up-to-20 Done-for-you changes in PR #55, see [Admin work and delivery guide](admin-operations.md) and [Native library / client implementation lists](native-automation-library.md). That batch requires **no new migration**. Database steps below describe the earlier operating-guide release; do not repeat schema changes solely for PR #55.
 
 For the privacy and recap publication changes, see [Private drafts and approved sharing](private-drafts-sharing.md), including the verification record and remaining authenticated release checks.
