@@ -12,6 +12,8 @@ P4 passed its product gate at `15d3248` with approved Guided/DIFY implementation
 
 P5 passed its gate at `a3800a7` with reconciled admin-only monthly cash, delivery economics, capacity, renewal reviews and approved aggregate benchmarks. See the [P5 checkpoint](qa/checkpoints/P5.md) for targeted evidence and the gate status.
 
+P6 candidate `2344730` implements bounded CRM reconciliation, exact Gmail evidence, acquisition cohorts and reviewed search snapshots. See the [P6 checkpoint](qa/checkpoints/P6.md).
+
 # ATG Consulting implementation reconciliation
 
 November 26, 2026 · Feature branch `feat/ai-transformation-phase-1` · PR #81
