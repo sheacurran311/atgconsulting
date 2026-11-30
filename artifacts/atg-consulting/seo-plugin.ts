@@ -8,6 +8,7 @@ import { industryDocument } from "../api-server/src/lib/industryDocument.ts";
  */
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Plugin } from "vite";
 import {
@@ -21,6 +22,9 @@ import {
   type HeadInput,
   type SitemapPost,
 } from "../api-server/src/lib/seo.ts";
+
+const salesPacketPath = "/collateral/atg-sales-packet.html";
+const salesPacketSource = fileURLToPath(new URL("../../docs/collateral/ATG_Consulting_Sales_Packet.html", import.meta.url));
 
 function apiBase(): string {
   return (process.env.VITE_PROXY_TARGET ?? process.env.API_SERVER_URL ?? "").replace(/\/$/, "");
@@ -117,6 +121,13 @@ async function handle(
     return;
   }
 
+  if (pathname === salesPacketPath) {
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    res.setHeader("X-Robots-Tag", "noindex");
+    res.end(req.method === "HEAD" ? undefined : fs.readFileSync(salesPacketSource));
+    return;
+  }
+
   const marketing = marketingPage(pathname);
   if (marketing) {
     try {
@@ -126,9 +137,9 @@ async function handle(
     } catch (error) { next(error); }
     return;
   }
-  if (pathname.startsWith("/services/") || pathname.startsWith("/seo-aeo/")) {
+  if (pathname.startsWith("/services/") || pathname.startsWith("/seo-aeo/") || pathname.startsWith("/guides/")) {
     res.statusCode = 404;
-    res.end(req.method === "HEAD" ? undefined : "Service page not found.");
+    res.end(req.method === "HEAD" ? undefined : "Marketing page not found.");
     return;
   }
   if (pathname.startsWith("/website-design/")) {
@@ -196,6 +207,9 @@ async function prerenderBuiltBlog(outDir: string): Promise<void> {
     fs.mkdirSync(directory, {recursive: true});
     fs.writeFileSync(path.join(directory, "index.html"), marketingDocument(indexHtml, origin, page));
   }
+  const packet = path.join(outDir, salesPacketPath.slice(1));
+  fs.mkdirSync(path.dirname(packet), {recursive: true});
+  fs.copyFileSync(salesPacketSource, packet);
   const listed = await loadPosts();
   fs.writeFileSync(path.join(outDir, "sitemap.xml"), sitemapXml(origin, listed));
   fs.writeFileSync(path.join(outDir, "robots.txt"), robotsTxt(origin));

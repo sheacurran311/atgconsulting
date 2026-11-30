@@ -36,16 +36,16 @@ export default function HomePage() {
         <h2 id="business-guides" className="section-heading mb-4">Practical guides for your first project</h2>
         <div className="grid gap-4 sm:grid-cols-2">
           {[
-            ["/services/ai-readiness", "Assess AI readiness", "Review your tools, data and team before picking a pilot."],
-            ["/services/workflow-engineering", "Map a workflow worth improving", "Choose a recurring task and track time, errors and who approves the result."],
-            ["/value-realization", "Forecast and measure ROI", "Compare estimated capacity, verified savings and total investment."],
-            ["/seo-aeo", "Improve search visibility", "Review what customers can find and how they turn a visit into an inquiry."],
+            ["/guides/ai-readiness", "Assess AI readiness", "Review your tools, data and team before picking a pilot."],
+            ["/guides/workflow-mapping", "Map a workflow worth improving", "Choose a recurring task and track time, errors and who approves the result."],
+            ["/guides/roi-and-capacity", "Forecast and measure ROI", "Compare estimated capacity, verified savings and total investment."],
+            ["/guides/search-visibility", "Improve search visibility", "Review what customers can find and how they turn a visit into an inquiry."],
           ].map(([href, title, description]) => <a key={href} href={href}
             className="block rounded-xl border border-canvas-border bg-canvas-1 p-4 hover:border-blue focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue">
             <h3 className="font-semibold">{title}</h3><p className="text-sm">{description}</p>
           </a>)}
         </div>
-        <a className="btn-primary mt-5 inline-flex" href="/intake">Start a free assessment</a>
+        <a className="btn-primary mt-5 inline-flex" href="/guides">Browse all practical guides</a>
       </section>
       <SheaOperator />
       <section className="mx-auto max-w-wide px-4 py-10 sm:px-6 lg:px-8" aria-labelledby="founder-projects">
@@ -55,6 +55,7 @@ export default function HomePage() {
           <li><strong>TruDeF.AI</strong><p>Cross-chain decentralized finance tools for swaps, bridging and portfolio visibility.</p></li>
           <li><strong>AgentBets.gg</strong><p>An experimental prediction market project for AI agents.</p></li>
         </ul>
+        <a className="btn-ghost mt-5 inline-flex" href="/portfolio">Explore the founder portfolio</a>
       </section>
       <Tiers />
       <ChatVsATG />

@@ -60,4 +60,11 @@ jobs:
           path: ${{ runner.temp }}/atg-engagement-report-evidence
           if-no-files-found: error
       - run: pnpm --filter @workspace/scripts run test:marketing-ui
+        env:
+          ATG_MARKETING_EVIDENCE: ${{ runner.temp }}/atg-marketing-evidence
+      - uses: actions/upload-artifact@v4
+        with:
+          name: marketing-ui-and-print-evidence
+          path: ${{ runner.temp }}/atg-marketing-evidence
+          if-no-files-found: error
       - run: pnpm audit --prod

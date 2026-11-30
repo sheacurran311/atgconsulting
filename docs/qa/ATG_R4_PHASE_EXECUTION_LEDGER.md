@@ -10,7 +10,7 @@ Starting R3 head: 058acf3fce082f4c1531e5f286ef61eeea7458f3. Main after PR80: 61d
 | P3 | PRODUCT_GATE_PASSED | `1e22c77` passed 298 API tests, zero failures/skips, and responsive, database, build and audit checks. [CI](https://github.com/sheacurran311/atgconsulting/actions/runs/46330305515/job/141558339789) · [P3 checkpoint](checkpoints/P3.md). |
 | P4 | PRODUCT_GATE_PASSED | `15d3248` passed 300 API tests, zero failures/skips, and database, build, browser and audit checks. [CI](https://github.com/sheacurran311/atgconsulting/actions/runs/46332401454/job/141564981831) · [P4 checkpoint](checkpoints/P4.md). |
 | P5 | PRODUCT_GATE_PASSED | Candidate `a3800a7`. [Period reconciliation, capacity, renewal and privacy evidence](checkpoints/P5.md). [Qualifying CI](https://github.com/sheacurran311/atgconsulting/actions/runs/46537538307/job/142267350041). |
-| P6 | LOCALLY_VERIFIED | Application `2344730`. [CRM, Gmail, acquisition and search evidence](checkpoints/P6.md). Qualifying CI pending. |
+| P6 | CI_VERIFIED | Application `2344730`. [CRM, Gmail, acquisition and search evidence](checkpoints/P6.md). [Qualifying CI](https://github.com/sheacurran311/atgconsulting/actions/runs/46539065445/job/142272674018). |
 | P7 | OPEN | Complete R3-13/14 |
 | P8 | OPEN | Complete R3-15/16 |
 

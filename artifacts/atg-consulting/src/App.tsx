@@ -9,15 +9,16 @@ import AccountLanding from "@/components/AccountLanding";
 import IntakeEntry from "@/components/IntakeEntry";
 import Nav from "@/components/Nav";
 import CommandPalette from "@/components/CommandPalette";
-import HomePage from "@/pages/home";
+
 import NotFound from "@/pages/not-found";
 import { PrivacyPage, TermsPage } from "@/pages/legal";
 import RefundsPage from "@/pages/refunds";
 import IntakeDiscoveryPage from "@/pages/intake";
 import { SignInPage, SignUpPage } from "@/pages/auth";
 
-import BlogPage from "@/pages/blog";
-import BlogPostPage from "@/pages/blog-post";
+const HomePage = lazy(() => import("@/pages/home"));
+const BlogPage = lazy(() => import("@/pages/blog"));
+const BlogPostPage = lazy(() => import("@/pages/blog-post"));
 
 const DeliveryPlaybookPage = lazy(() => import("@/pages/admin/playbook"));
 const AdminAccountPage = lazy(() => import("@/pages/admin/account"));
@@ -200,6 +201,12 @@ function AuthenticatedApp() {
           return marketingPage(path) ? <TransformationPage path={path} /> : <NotFound />;
         }}</Route>
         <Route path="/value-realization">{() => <TransformationPage path="/value-realization" />}</Route>
+        <Route path="/guides">{() => <TransformationPage path="/guides" />}</Route>
+        <Route path="/guides/:slug">{({slug}) => {
+          const path = "/guides/" + slug;
+          return marketingPage(path) ? <TransformationPage path={path} /> : <NotFound />;
+        }}</Route>
+        <Route path="/portfolio">{() => <TransformationPage path="/portfolio" />}</Route>
         <Route path="/website-design/:slug">{params=>{
           const site=industrySites.find(row=>row.slug===params.slug);
           return site ? <div dangerouslySetInnerHTML={{__html:industryBody(site)}} /> : <NotFound />;

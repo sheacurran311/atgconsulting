@@ -1,11 +1,15 @@
 import { industryIntake, industrySites } from "./industrySites";
 import { serviceDivisions, transformationServices, transformationStages } from "./transformationServices";
 
-type Page = {
+import { founderPortfolio, guideDirectory, guidePages } from "./marketingGuides";
+
+export type MarketingPage = {
   path: string; title: string; description: string; eyebrow: string; cta: string; intake: string;
   sections: {title: string; text: string}[];
   links: {href: string; label: string}[];
 };
+
+type Page = MarketingPage;
 
 const examples: Record<string, [string, string]> = {
   "ai-readiness": ["Start with the systems, processes, data and decision-makers you already have. Identify prerequisites and pick a first project with a testable outcome.", "A readiness baseline, prioritized opportunities, and a roadmap with dependencies and an owner for each next decision."],
@@ -62,6 +66,7 @@ export const seoIndustries: Page[] = industrySites.map(site => {
 });
 
 export const marketingPages: Page[] = [
+  guideDirectory, founderPortfolio, ...guidePages,
   {
     path: "/services", title: "AI transformation services", eyebrow: "ATG Consulting",
     description: "Choose a focused project or combine strategy, implementation, training and managed improvement in a custom engagement.",
@@ -81,7 +86,7 @@ export const marketingPages: Page[] = [
       {title: "Separate search and website evidence", text: "Search Console reports activity on Google Search. Analytics reports activity on your site. Each has its own measurement and attribution limits."},
       {title: "Answer engine sampling", text: "Use a documented list of prompts and record the platform, date and sources returned. Repeated observations provide context for prioritizing updates."},
     ],
-    links: seoIndustries.map(page => ({href: page.path, label: page.title})),
+    links: [{href: "/guides/search-visibility", label: "Search visibility checklist"}, ...seoIndustries.map(page => ({href: page.path, label: page.title}))],
   },
   {
     path: "/value-realization", title: "ATG Value Realization Framework", eyebrow: "Measuring outcomes",

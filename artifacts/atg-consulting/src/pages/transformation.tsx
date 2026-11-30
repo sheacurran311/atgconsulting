@@ -1,6 +1,8 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { marketingBody } from "../../../api-server/src/lib/marketingDocument";
 import { marketingPage } from "../../../api-server/src/lib/transformationMarketing";
+
+const SearchVisibilityDemonstration = lazy(() => import("@/components/sections/SearchVisibilityDemonstration"));
 
 export function TransformationPage({path}: {path: string}) {
   const page = marketingPage(path);
@@ -8,6 +10,9 @@ export function TransformationPage({path}: {path: string}) {
   return <>
     <div dangerouslySetInnerHTML={{__html: marketingBody(page)}} />
     {page.path === "/value-realization" && <ValueScenario />}
+    {page.path === "/seo-aeo" && <Suspense fallback={<p role="status">Loading search scenario…</p>}>
+      <SearchVisibilityDemonstration />
+    </Suspense>}
   </>;
 }
 

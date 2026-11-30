@@ -35,6 +35,7 @@ const bundle = await build({
       import OwnerMetrics from "./src/components/admin/OwnerMetrics";
       import OperatingGuide from "./src/components/app/OperatingGuide";
       import Demo from "./src/components/sections/WorkflowDemonstration";
+      import { TransformationPage } from "./src/pages/transformation";
       createRoot(document.getElementById("root")).render(<Router><Switch>
         <Route path="/admin/clients/:id/:tab?" component={Clients}/>
         <Route path="/admin/prospecting"><ProspectSyncPanel afterSync={async () => {}}/><ProspectFunnel/></Route>
@@ -42,6 +43,7 @@ const bundle = await build({
         <Route path="/app/operations" component={OperatingGuide}/>
         <Route path="/app/reports" component={Reports}/>
         <Route path="/demo" component={Demo}/>
+        <Route path="/seo-aeo"><TransformationPage path="/seo-aeo"/></Route>
       </Switch></Router>);
     `,
     resolveDir: front, loader: "tsx",
@@ -86,6 +88,7 @@ const reportFixture = {kind: "value", workspace: "intake-a", period: reportMonth
     kpiId: "processing-time", workstreamId: "requests", baseline: 8, observed: 6, target: 5,
     baselineVariance: -2, targetVariance: 1, forecastVariance: 0, basis: "per-unit"}]}};
 const revisedReport = {...reportFixture, version: 4, content: {...reportFixture.content, summary: "Amended October outcomes"}};
+const demosOnly = process.argv.includes("--public-demos");
 const reportOnly = process.argv.includes("--report-history");
 const evidenceDir = process.env.ATG_REPORT_EVIDENCE;
 if (evidenceDir) await mkdir(evidenceDir, {recursive: true});
@@ -327,6 +330,36 @@ try {
       await page.close();
       continue;
     }
+    const viewPublicDemos = async () => {
+      await page.goto("https://fixture.example.invalid/demo");
+      await page.getByRole("button", {name: "After", exact: true}).click();
+      await page.getByRole("button", {name: "Approve sample follow-up"}).click();
+      await page.getByText("Sample follow-up approved for the queue.").waitFor();
+      await page.getByLabel("Sample request").selectOption("urgent");
+      await page.getByText("Route to the staffed phone line.").waitFor();
+      await noOverflow();
+      if (evidenceDir) await page.screenshot({path: path.join(evidenceDir, "workflow-demo-" + viewport.width + ".png"), fullPage: true});
+      await page.goto("https://fixture.example.invalid/seo-aeo");
+      await page.getByRole("heading", {name: "SEO and answer engine optimization", exact: true}).waitFor();
+      await page.getByText("120 Google Search clicks", {exact: true}).waitFor();
+      const updated = page.getByRole("button", {name: "Updated service pages"});
+      await updated.focus();
+      await page.keyboard.press("Enter");
+      assert.equal(await updated.getAttribute("aria-pressed"), "true");
+      await page.getByText("154 Google Search clicks", {exact: true}).waitFor();
+      await page.getByText("111 sessions · 8 tracked inquiry events", {exact: true}).waitFor();
+      await page.getByText("2 mentions across five reviewed prompts", {exact: true}).waitFor();
+      await page.getByRole("checkbox", {name: /Compare the same page scope/}).uncheck();
+      assert.match(await page.getByRole("status").innerText(), /Review the tracking or scope change/);
+      await noOverflow();
+      assert.deepEqual(errors, []);
+      if (evidenceDir) await page.screenshot({path: path.join(evidenceDir, "search-demo-" + viewport.width + ".png"), fullPage: true});
+    };
+    if (demosOnly) {
+      await viewPublicDemos();
+      await page.close();
+      continue;
+    }
     if (ownerOnly) {
       await viewOwnerPeriod();
       assert.deepEqual(errors, []);
@@ -439,18 +472,9 @@ try {
     await viewOwnerPeriod();
     await viewCrm();
     assert.deepEqual(errors, []);
-    await page.goto("https://fixture.example.invalid/demo");
-    await page.getByRole("button", {name: "After", exact: true}).click();
-    await page.getByRole("button", {name: "Approve sample follow-up"}).click();
-    await page.getByText("Sample follow-up approved for the queue.").waitFor();
-    await page.getByLabel("Sample request").selectOption("urgent");
-    await page.getByText("Route to the staffed phone line.").waitFor();
-    await noOverflow();
-    if (process.env.ATG_QA_SCREENSHOTS) await page.screenshot({
-      path: path.join(process.env.ATG_QA_SCREENSHOTS, "workflow-demo-" + viewport.width + ".png"), fullPage: true,
-    });
+    await viewPublicDemos();
     await page.close();
   }
-  console.log(crmOnly ? "PASS: prospect reconciliation and funnel at 390px, 768px and 1440px." : ownerOnly ? "PASS: owner period economics and capacity at 390px, 768px and 1440px." : managedOnly ? "PASS: managed and advisory workflows at 390px, 768px and 1440px. All HTTP requests used fixtures." : reportOnly ? "PASS: admin and client published report history at 390px, 768px and 1440px. All HTTP requests used fixtures." :
+  console.log(demosOnly ? "PASS: prospecting and inbound search examples at 390px, 768px and 1440px." : crmOnly ? "PASS: prospect reconciliation and funnel at 390px, 768px and 1440px." : ownerOnly ? "PASS: owner period economics and capacity at 390px, 768px and 1440px." : managedOnly ? "PASS: managed and advisory workflows at 390px, 768px and 1440px. All HTTP requests used fixtures." : reportOnly ? "PASS: admin and client published report history at 390px, 768px and 1440px. All HTTP requests used fixtures." :
   "PASS: admin readiness, opportunity, measurement, finance, pricing, SLA, ROI, advisory and SEO UI, and client report history, readiness and change-order acceptance and public demo interaction at 390px, 768px and 1440px. All HTTP requests used fixtures.");
 } finally {await browser.close();}
