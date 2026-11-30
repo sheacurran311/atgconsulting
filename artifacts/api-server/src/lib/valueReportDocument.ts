@@ -4,6 +4,7 @@ import type { sumFinancialLedger } from "./financialBenefitLedger";
 
 export type ReviewedReportEvidence = {
   measurementVersion: number | null;
+  searchEvidence?: ReturnType<typeof import("./seoEvidence").reviewedSeoSource> | null;
   observations?: ReturnType<typeof import("./observationReview").reviewObservation>[];
   slaCoverage?: ReturnType<typeof import("./slaClock").reviewedSlaCoverage>;
   incidents: {reference: string; version: number; slaVersion?: number; exceptions?: string;
@@ -34,8 +35,8 @@ export type ReportSnapshot = ReviewedReportEvidence & {sources?: ReportSourceRev
 
 export function clientReportEvidence(snapshot: ReportSnapshot | null): ReviewedReportEvidence | null {
   if (!snapshot) return null;
-  const {measurementVersion, observations, incidents, slaCoverage, finance, cash, forecasts, forecastOrdered, readiness, delivery, kpiCoverage, roadmap} = snapshot;
-  return {measurementVersion, observations, incidents, slaCoverage, finance, cash, forecasts, forecastOrdered, readiness, delivery, kpiCoverage, roadmap};
+  const {measurementVersion, searchEvidence, observations, incidents, slaCoverage, finance, cash, forecasts, forecastOrdered, readiness, delivery, kpiCoverage, roadmap} = snapshot;
+  return {measurementVersion, searchEvidence, observations, incidents, slaCoverage, finance, cash, forecasts, forecastOrdered, readiness, delivery, kpiCoverage, roadmap};
 }
 
 const dollars = (value: number | null | undefined) => value == null ? "Unavailable" : (value / 100).toLocaleString("en-US", {style: "currency", currency: "USD"});
@@ -92,6 +93,11 @@ export function renderValueReport(report: ValueReportInput, revision: number, re
     ...(roadmap.strategicReview?.objectives ?? []).map(item => item.title + " · " + item.status + " · " + item.clientOutcome),
     ...(roadmap.strategicReview?.obligations ?? []).map(item => item.title + " · " + item.due + " · " + item.status),
   ].join("\n") : "";
+  const search = reviewed?.searchEvidence;
+  const searchCopy = search ? "Published search evidence revision " + search.version +
+    " · Search Console clicks " + search.searchConsole.baseline + " to " + search.searchConsole.clicks +
+    " · GA4 organic sessions " + (search.ga4?.organicSessions ?? "unavailable") +
+    " · Sampled answer mentions " + search.aeo.mentions + "/" + search.aeo.samples + ".\n" : "";
   const coverageKpi = reviewed?.kpiCoverage;
   const forecasts = reviewed?.forecasts ? [
     ...Object.entries(reviewed.forecasts).map(([name, result]) => name + " forecast: " +
@@ -123,7 +129,7 @@ export function renderValueReport(report: ValueReportInput, revision: number, re
   ${section("SLA performance", [slaCoverageCopy, sla?.join("\n")].filter(Boolean).join("\n"))}
   ${section("Strategic roadmap", [report.sections?.roadmap, roadmapText && ("Advisory revision " + roadmap!.version + "\n" + roadmapText)].filter(Boolean).join("\n"))}
   ${section("Recommendations", report.nextSteps)}
-  ${section("Evidence and methodology", (reviewed?.measurementVersion ? "Measurement plan revision " + reviewed.measurementVersion + ".\n" : "") +
+  ${section("Evidence and methodology", searchCopy + (reviewed?.measurementVersion ? "Measurement plan revision " + reviewed.measurementVersion + ".\n" : "") +
     (forecasts ? forecasts + "\n" : "") + (report.sections?.methodology ? report.sections.methodology + "\n" : "") + report.limitations)}
   </body></html>`;
 }

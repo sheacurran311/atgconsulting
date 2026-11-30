@@ -16,6 +16,8 @@ const citation = z.string().trim().max(400).url().refine(input => /^https?:\/\//
 
 export const SeoEvidenceInput = z.object({
   period: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+  querySet: z.object({reference: z.string().regex(/^[A-Z0-9][A-Z0-9-]{0,39}$/), version: z.number().int().positive()}).strict().optional(),
+  measurement: z.object({version: z.number().int().positive(), kpiId: z.literal("search-clicks"), workstreamId: z.string().uuid()}).strict().optional(),
   gsc: source,
   ga4: source.nullable(),
   previous: seoSnapshot,
@@ -41,6 +43,9 @@ export const SeoEvidenceInput = z.object({
     if (!current.end.startsWith(input.period)) issue("The current window must end during the report month.");
   }
   if ([input.previous.searchConsole, input.current.searchConsole].some(item => item.clicks > item.impressions)) issue("Search clicks cannot exceed impressions in the same aggregate.");
+  if (input.querySet && (!input.aeo.length || input.aeo.some(row => !row.queryReference || !row.queryVersion))) {
+    issue("A query set requires at least one tracked query and a version for every sample.");
+  }
   for (const row of input.aeo) {
     if (!!row.queryReference !== !!row.queryVersion) issue("A tracked query requires both a reference and version.");
     if (row.queryReference && !row.limitations) issue("Record the collection limitations for each tracked query.");
@@ -71,4 +76,24 @@ export function conflictingAeoVersions(samples: AeoSample[]) {
     versions.set(identity, scope);
     return false;
   });
+}
+
+export function conflictingAeoSets(reports: Pick<SeoEvidenceInput, "querySet" | "aeo">[]) {
+  const definitions = new Map<string, string>();
+  return reports.some(report => {
+    if (!report.querySet) return false;
+    const key = JSON.stringify([report.querySet.reference, report.querySet.version]);
+    const members = JSON.stringify([...new Set(report.aeo.map(sample => aeoIdentity(sample)))].sort());
+    const prior = definitions.get(key);
+    definitions.set(key, members);
+    return prior !== undefined && prior !== members;
+  });
+}
+
+export function reviewedSeoSource(input: SeoEvidenceInput, reportVersion: number) {
+  return {version: reportVersion, measurement: input.measurement ?? null, searchConsole: {
+    baseline: input.previous.searchConsole.clicks, clicks: input.current.searchConsole.clicks,
+    impressions: input.current.searchConsole.impressions,
+  }, ga4: input.current.analytics ? {organicSessions: input.current.analytics.organicSessions, keyEvents: input.current.analytics.keyEvents} : null,
+  aeo: {samples: input.aeo.length, mentions: input.aeo.filter(row => row.observedMention).length, querySet: input.querySet ?? null}};
 }

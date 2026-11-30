@@ -2,7 +2,8 @@ import { createOwnerMetricsRouter } from "./routes/ownerMetrics";
 import {reconcileFees} from "./lib/feeReconciliation";
 import {reviewObservation} from "./lib/observationReview";
 import {ValueReportInput} from "./lib/engagementWorkspace";
-import { conflictingAeoVersions } from "./lib/seoEvidence";
+import { createProspectingRouter } from "./routes/prospecting";
+import { conflictingAeoSets, conflictingAeoVersions } from "./lib/seoEvidence";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -211,6 +212,10 @@ test("tracked answer-engine observations require a new version for a changed que
   assert.equal(conflictingAeoVersions([original, {...original, sampledOn: "2026-11-12", observedMention: true}]), false);
   assert.equal(conflictingAeoVersions([original, {...original, model: "B"}]), true);
   assert.equal(conflictingAeoVersions([original, {...original, model: "B", queryVersion: 2}]), false);
+  const first = {querySet: {reference: "BOARD", version: 1}, aeo: [original]};
+  const second = {...first, aeo: [{...original, queryReference: "NEW"}]};
+  assert.equal(conflictingAeoSets([first, second]), true);
+  assert.equal(conflictingAeoSets([first, {...second, querySet: {reference: "BOARD", version: 2}}]), false);
 });
 
 test("legacy workflow classification, stale authorization, and private publication fields", () => {
@@ -430,7 +435,9 @@ test("P3 publishes and reopens the original normalized KPI, reconciled cash and 
     data: {email: randomUUID() + "@example.invalid", client: {create: {company: name}}}, include: {client: true},
   })));
   const clientId = owner!.client!.id;
-  const intake = await prisma.discoveryIntake.create({data: {clientId, consentGiven: true, expiresAt: new Date("2030-01-01")}});
+  const prospect = await prisma.atgProspect.create({data: {domain: "funnel-" + randomUUID() + ".example",
+    businessName: "Synthetic acquisition", website: "https://example.invalid", createdAt: new Date("2025-10-01T00:00:00Z")}});
+  const intake = await prisma.discoveryIntake.create({data: {clientId, prospectId: prospect.id, consentGiven: true, expiresAt: new Date("2030-01-01")}});
   const approvedAt = new Date("2025-09-16T14:00:00Z");
   const investment = reviewedInvestment({workstreams: [{label: "Requests", amount: "1000"}], installments: [{label: "Initial", amount: "1000"}]});
   const proposal = await prisma.discoveryProposal.create({data: {discoveryIntakeId: intake.id, status: "approved", approvedAt,
@@ -445,7 +452,7 @@ test("P3 publishes and reopens the original normalized KPI, reconciled cash and 
     next();
   };
   const app = express().post("/stripe/live", express.raw({type: "application/json"}), quoteLiveWebhook)
-    .use(express.json(), createEngagementWorkspaceRouter([auth], [auth]), createPortalRouter(auth), createDeliveryMilestonesRouter([auth]), createOwnerMetricsRouter(auth));
+    .use(express.json(), createEngagementWorkspaceRouter([auth], [auth]), createPortalRouter(auth), createDeliveryMilestonesRouter([auth]), createOwnerMetricsRouter(auth), createProspectingRouter(auth));
   const api = request(app);
   const base = "/admin/clients/" + clientId + "/engagement-workspace/" + intake.id;
   const clientBase = "/client/engagement-workspace/" + intake.id + "/value/";
@@ -588,6 +595,15 @@ test("P3 publishes and reopens the original normalized KPI, reconciled cash and 
       scores: {...scores, team: {score: null, evidence: "Private internal team review"}}};
     await save("readiness", currentReadiness);
     await publish("readiness", currentReadiness.period);
+    const search = {property: "sc-domain:example.invalid", baselineReference: "Manual baseline", currentReference: "Manual monthly export"};
+    const baseSearch = {start: "2025-09-01", end: "2025-09-07", clicks: 25, impressions: 100, ctr: .25, averagePosition: 10};
+    const currentSearch = {...baseSearch, start: "2025-10-01", end: "2025-10-07", clicks: 30, ctr: .3};
+    const seo = {period: "2025-10", gsc: search, ga4: null, previous: {searchConsole: baseSearch}, current: {searchConsole: currentSearch},
+      notes: "Reviewed equal windows", actions: [], aeo: [{question: "Which approved business serves the area?", platform: "Synthetic answer engine",
+        sampledOn: "2025-10-06", locationContext: "Test locale", observedMention: true, citations: [], limitations: "Test sample",
+        queryReference: "LOCAL-1", queryVersion: 1}], querySet: {reference: "LOCAL", version: 1}};
+    await save("seo", seo);
+    await publish("seo", seo.period);
     const sampleEvidence = {classification: "system export", reference: "private-kpi-export", capturedOn: "2025-10-08", method: "private-system-query"};
     const report = {period: "2025-10", summary: "October outcomes",
       financialCoverage: {collections: "reviewed-complete", expenses: "partial", benefits: "partial", limitations: "Additional cost sources are pending"}, limitations: "Reviewed subset of records", nextSteps: "Review",
@@ -698,6 +714,7 @@ test("P3 publishes and reopens the original normalized KPI, reconciled cash and 
     assert.equal(print.text.match(/<section>/g)?.length, 9);
     assert.match(print.text, /Route a synthetic request · Complete/);
     assert.match(print.text, /Advisory revision 2/);
+    assert.match(print.text, /Search Console clicks 25 to 30/);
     assert.match(print.text, /Reviewed queue ownership outcome/);
     assert.match(print.text, /expenses partial/);
     assert.doesNotMatch(print.text, /October amended|private-|4321/);
@@ -723,6 +740,14 @@ test("P3 publishes and reopens the original normalized KPI, reconciled cash and 
       financialPeriod: "2025-10", eventOn: "2025-10-29", grossCents: 25000, attributableCents: 25000, delivery: {kind: "implementation", hours: 5, benchmarkApprovalReference: "private-benchmark-approval"}};
     await save("financial", cost);
     await publish("financial", cost.reference);
+    const event = (to: string, evidence: object = {}) => ({entity: "AtgProspect", entityId: prospect.id,
+      action: "ATG_PROSPECT_UPDATE", meta: JSON.stringify({from: "TEST", to, ...evidence}), createdAt: new Date("2025-10-15T00:00:00Z")});
+    await prisma.auditLog.createMany({data: [event("APPROVED"), event("REPLIED", {outboundMessageId: "message-1", replyDisposition: "positive"}),
+      event("REPLIED", {outboundMessageId: "message-1", replyDisposition: "positive"}), event("CONTACTED")]});
+    await api.get("/admin/prospecting/funnel").query({period: "2025-10"}).set("x-fixture", "client").expect(403);
+    const funnel = (await api.get("/admin/prospecting/funnel").query({period: "2025-10", cohort: "2025-10"}).set("x-fixture", "admin").expect(200)).body;
+    assert.deepEqual([funnel.cohortSize, funnel.totals.approved, funnel.totals.positiveReply, funnel.totals.confirmedSent], [1, 1, 1, undefined]);
+    assert.equal(funnel.rows[0].netCashCents, 100000);
     const ownerPath = "/admin/owner-metrics";
     await api.get(ownerPath).query({period: "2025-10"}).set("x-fixture", "client").expect(403);
     await api.get(ownerPath).query({period: "2025-19"}).set("x-fixture", "admin").expect(422);
@@ -749,6 +774,8 @@ test("P3 publishes and reopens the original normalized KPI, reconciled cash and 
     assert.equal(clientWorkspace.finance[0].investmentCents, 105000);
     assert.doesNotMatch(JSON.stringify(clientWorkspace), /private-delivery-cost|private-delivery-ledger|actualDelivery|private-delivery-proof/);
   } finally {
+    await prisma.auditLog.deleteMany({where: {entity: "AtgProspect", entityId: prospect.id}});
+    await prisma.atgProspect.delete({where: {id: prospect.id}});
     await prisma.quoteInstallment.deleteMany({where: {proposalId: proposal.id}});
     await prisma.discoveryProposal.delete({where: {id: proposal.id}});
     await prisma.discoveryIntake.delete({where: {id: intake.id}});

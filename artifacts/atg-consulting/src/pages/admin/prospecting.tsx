@@ -1,3 +1,5 @@
+import { ProspectFunnel } from "@/components/admin/ProspectFunnel";
+import { ProspectSyncPanel } from "@/components/admin/ProspectSyncPanel";
 import ProspectSiteReview from "@/components/admin/ProspectSiteReview";
 import { useEffect, useState } from "react";
 import AdminShell from "@/components/admin/AdminShell";
@@ -24,7 +26,7 @@ interface SheetPipeline {
 interface GmailMatch {
   rowNumber:number;businessName:string;contactEmail:string;
   status:"reply_detected"|"outbound_found"|"inbound_without_outbound"|"no_recent_match"|"incomplete"|"error";
-  lastOutboundAt:string|null;lastInboundAt:string|null;threadCount:number;
+  outboundMessageId?: string; lastOutboundAt:string|null;lastInboundAt:string|null;threadCount:number;
   suggestedAction:"review_reply"|"verify_outreach"|"inspect_inbound"|"hold_follow_up"|"none";
 }
 interface GmailReconciliation {
@@ -81,6 +83,9 @@ export default function AdminProspectingPage() {
   }
   const [approvalRow,setApprovalRow]=useState<SheetProspect|null>(null);
   const [approvalStage,setApprovalStage]=useState<"Contacted"|"Replied">("Contacted");
+  const [approvalMessageId,setApprovalMessageId]=useState("");
+  const [mailMessageId,setMailMessageId]=useState("");
+  const [replyDisposition,setReplyDisposition]=useState("neutral");
   const [approvalDate,setApprovalDate]=useState(new Date().toISOString().slice(0,10));
   const [approvalFollowUp,setApprovalFollowUp]=useState("");
   const [approvalConfirmed,setApprovalConfirmed]=useState(false);
@@ -95,7 +100,7 @@ export default function AdminProspectingPage() {
       expectedDomain:approvalRow.domain,expectedEmail:approvalRow.contactEmail,
       expectedStage:approvalRow.outreachStage,expectedLastContacted:approvalRow.lastContacted,
       expectedFollowUp:approvalRow.nextFollowUp,nextStage:approvalStage,
-      lastContacted:approvalDate,nextFollowUp:approvalFollowUp,confirmed:true,
+      lastContacted:approvalDate,nextFollowUp:approvalFollowUp,mailMessageId:approvalMessageId.trim(),confirmed:true,
     };
     try {
       await adminJson("/api/admin/prospecting/google-sheet/approve",{
@@ -185,6 +190,8 @@ export default function AdminProspectingPage() {
       const payload:Record<string,unknown>={notes,expectedUpdatedAt:selected.updatedAt,review:{...review, contact, evidence: evidence.length ? [...review.evidence,...evidence] : review.evidence}};
       if(selected.status!=="APPROVED"&&nextStatus!=="APPROVED")payload.outreachDraft=draft;
       if(nextStatus)payload.nextStatus=nextStatus;
+      if(nextStatus==="CONTACTED"||nextStatus==="REPLIED")payload.mailMessageId=mailMessageId.trim();
+      if(nextStatus==="REPLIED")payload.replyDisposition=replyDisposition;
       const updated=await adminJson<Prospect>(`/api/admin/prospecting/${selected.id}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
       setSelected(updated);setDraft(updated.outreachDraft);setNotes(updated.notes);setReview(updated.review ?? review);
       setClaim(""); setSourceUrl(""); setEvidenceVerified(false); setMessage("Changes saved. Sending is not automated.");await load();
@@ -213,11 +220,13 @@ export default function AdminProspectingPage() {
     <div><p className="text-xs font-semibold uppercase tracking-widest" style={{color:"var(--blue)"}}>ATG INTERNAL SALES</p>
       <h1 className="text-2xl font-bold">Prospect Review</h1>
       <p className="text-sm opacity-70">Private research queue and internal Google integrations. No automated outbound messages.</p></div>
+    <ProspectFunnel/>
+    <ProspectSyncPanel afterSync={async () => {await load(); await loadSheet();}}/>
     <section aria-label="Google Sheets prospect pipeline" className="rounded-xl border p-4 space-y-4" style={{borderColor:"var(--canvas-border)"}}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-lg font-semibold">Google Sheets Pipeline</h2>
-          <p className="text-xs opacity-70">Read-only live ledger maintained by the prospecting agent. Separate from manual prospect reviews below.</p>
+          <p className="text-xs opacity-70">Imported and reviewed Sheet rows can be reconciled to canonical prospect records.</p>
         </div>
         <div className="flex gap-2">
           {sheet&&<a className="btn-secondary px-3 py-2 text-sm" href={sheet.url} target="_blank" rel="noopener noreferrer">Open Google Sheet</a>}
@@ -237,7 +246,7 @@ export default function AdminProspectingPage() {
             <div className="text-xl font-bold">{value}</div><div className="text-xs opacity-70">{label}</div>
           </div>)}
         </div>
-        {sheet.dataTruncated&&<p className="text-xs text-amber-700">Showing the first 500 prospects. The Sheet remains the complete source of record.</p>}
+        {sheet.dataTruncated&&<p className="text-xs text-amber-700">The grid exceeds bounded coverage. Sync and follow-up approvals require complete coverage.</p>}
         <div className="flex flex-wrap gap-2 text-xs">{Object.entries(sheet.byStage).map(([stage,count])=><span key={stage} className="rounded border px-2 py-1" style={{borderColor:"var(--canvas-border)"}}>{stage}: {count}</span>)}</div>
         <label className="block text-sm">Filter business, location, service, contact, or outreach stage
           <input className="field-input block w-full mt-1" value={sheetFilter} onChange={e=>setSheetFilter(e.target.value)} placeholder="Search current Sheet rows"/>
@@ -285,6 +294,8 @@ export default function AdminProspectingPage() {
             </select>
           </label>
           <label className="text-sm">Last contacted (YYYY-MM-DD)
+            <input aria-label="Gmail sent message ID for Sheet approval" className="field-input mt-1 w-full" placeholder="Gmail sent message ID"
+              value={approvalMessageId} onChange={e=>{setApprovalMessageId(e.target.value);setApprovalConfirmed(false);}}/>
             <input type="date" className="field-input mt-1 w-full" value={approvalDate} onChange={e=>{setApprovalDate(e.target.value);setApprovalConfirmed(false);}}/>
           </label>
           <label className="text-sm">Next follow-up (optional)
@@ -361,7 +372,7 @@ export default function AdminProspectingPage() {
                 incomplete:"Search limit reached. Hold follow-up.",
                 error:"Unable to check",
               } as const)[m.status]}</td>
-              <td className="p-2">{m.lastOutboundAt?new Date(m.lastOutboundAt).toLocaleDateString():""}</td>
+              <td className="p-2">{m.lastOutboundAt?new Date(m.lastOutboundAt).toLocaleDateString():""}{m.outboundMessageId && <span className="block break-all">{m.outboundMessageId}</span>}</td>
               <td className="p-2">{m.lastInboundAt?new Date(m.lastInboundAt).toLocaleDateString():""}</td>
               <td className="p-2">{({review_reply:"Review response",verify_outreach:"Verify sent message",inspect_inbound:"Review inbound",hold_follow_up:"Hold follow-up",none:"No change"} as const)[m.suggestedAction]}</td>
             </tr>)}
@@ -435,6 +446,12 @@ export default function AdminProspectingPage() {
             <textarea className="field-input mt-1 w-full" rows={4} value={notes} onChange={e=>setNotes(e.target.value)}/></label>
           <label className="block text-sm font-medium">Draft outreach (never sent by ATG)
             <textarea className="field-input mt-1 w-full" rows={6} value={draft} onChange={e=>setDraft(e.target.value)} readOnly={selected.status==="APPROVED"||selected.status==="SUPPRESSED"}/></label>
+          {["APPROVED", "CONTACTED"].includes(selected.status) && <label className="block text-sm">Reviewed Gmail sent message ID
+            <input className="field-input mt-1 w-full" value={mailMessageId} onChange={event => setMailMessageId(event.target.value)}/></label>}
+          {selected.status === "CONTACTED" && <label className="block text-sm">Reviewed reply disposition
+            <select className="field-input mt-1 w-full" value={replyDisposition} onChange={event => setReplyDisposition(event.target.value)}>
+              <option value="neutral">Neutral</option><option value="positive">Positive</option><option value="negative">Negative</option><option value="opt-out">Opt-out</option>
+            </select></label>}
           <div className="flex flex-wrap gap-2">
             <button className="btn-primary px-3 py-2" disabled={busy||selected.status==="SUPPRESSED"} onClick={()=>void save()}>Save notes / draft</button>
             {selected.status==="QUALIFIED"&&<button type="button" className="btn-secondary px-3 py-2" disabled={busy} onClick={()=>void createDraft()}>Prepare AI outreach draft</button>}

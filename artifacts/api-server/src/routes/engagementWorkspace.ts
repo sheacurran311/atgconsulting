@@ -3,7 +3,7 @@ import {actualDeliveryCosts, workspaceFees} from "../lib/feeReconciliation";
 import { acceptedDelivery } from "../lib/acceptedDelivery";
 import {reviewObservation} from "../lib/observationReview";
 import { randomUUID } from "node:crypto";
-import { conflictingAeoVersions } from "../lib/seoEvidence";
+import { conflictingAeoSets, conflictingAeoVersions, reviewedSeoSource } from "../lib/seoEvidence";
 import { lockClientGovernance } from "../lib/clientGovernanceLock";
 import { workflowSpecifications } from "../lib/workflowSpecifications";
 import { clientReportEvidence, renderValueReport, type ReportSnapshot } from "../lib/valueReportDocument";
@@ -459,10 +459,29 @@ export function createEngagementWorkspaceRouter(
       if (kind.data === "seo") {
         const next = SeoEvidenceInput.parse(JSON.parse(latest.content));
         if (conflictingAeoVersions(next.aeo)) return "aeo-conflict";
-        if (next.aeo.some(sample => sample.queryReference)) {
+        if (next.querySet || next.aeo.some(sample => sample.queryReference)) {
           const history = await db.engagementRevision.findMany({where: {...scope, kind: "seo", status: "published"}});
-          const samples = history.flatMap(row => SeoEvidenceInput.parse(JSON.parse(row.content)).aeo);
-          if (conflictingAeoVersions([...samples, ...next.aeo])) return "aeo-conflict";
+          const prior = history.map(row => SeoEvidenceInput.parse(JSON.parse(row.content)));
+          if (conflictingAeoVersions([...prior.flatMap(row => row.aeo), ...next.aeo]) || conflictingAeoSets([...prior, next])) return "aeo-conflict";
+        }
+        if (next.measurement) {
+          const {plans} = await measurementSources(db, scope);
+          const plan = plans.filter(item => item.effectiveMonth <= next.period).at(-1);
+          if (!plan || plan.version !== next.measurement.version || !plan.plan.metrics.some(metric =>
+            metric.kpiId === next.measurement!.kpiId && metric.estimateWorkstream?.id === next.measurement!.workstreamId)) return "seo-source";
+        }
+        for (const [provider, source, baseline, current] of [
+          ["searchConsole", next.gsc, next.previous.searchConsole, next.current.searchConsole],
+          ["analytics", next.ga4, next.previous.analytics, next.current.analytics],
+        ] as const) {
+          if (!source) continue;
+          for (const [reference, data] of [[source.baselineReference, baseline], [source.currentReference, current]] as const) {
+            if (!reference.startsWith("Google snapshot ")) continue;
+            const snapshot = await db.seoProviderSnapshot.findFirst({where: {id: reference.slice("Google snapshot ".length),
+              property: source.property, start: data?.start, end: data?.end,
+              connection: {clientId: scope.clientId, provider, property: source.property, status: "connected"}}});
+            if (!snapshot || !data || Object.entries(data).some(([key, value]) => JSON.parse(snapshot.content)[key] !== value)) return "seo-source";
+          }
         }
       }
       if (kind.data === "financial" || kind.data === "value") {
@@ -570,8 +589,11 @@ export function createEngagementWorkspaceRouter(
         const compared = observations.filter(row => row?.targetVariance != null);
         const atTarget = compared.filter(row => row!.direction === "decrease" ? row!.targetVariance! <= 0 : row!.targetVariance! >= 0).length;
         const forecasts = measurement?.forecast ? forecast(measurement.forecast) : null;
+        const search = await db.engagementRevision.findFirst({where: {...scope, kind: "seo", period: report.period, status: "published"},
+          orderBy: {version: "desc"}});
+        const searchEvidence = search ? reviewedSeoSource(SeoEvidenceInput.parse(JSON.parse(search.content)), search.version) : null;
         const snapshot: ReportSnapshot = {
-          observations, measurementVersion: source?.version ?? null,
+          observations, searchEvidence, measurementVersion: source?.version ?? null,
           forecasts, forecastOrdered: forecasts ? forecastInputsAreOrdered(forecasts) : null,
           readiness: readinessBaseline && readinessCurrent ? {
             baseline: readinessSource(readinessBaseline), current: readinessSource(readinessCurrent),
@@ -618,6 +640,7 @@ export function createEngagementWorkspaceRouter(
     });
     if (outcome === "missing") { reply(res, 404, "Client engagement not found."); return; }
     if (outcome === "incident-agreement") { reply(res, 409, "An executed SLA is required before publishing incident performance."); return; }
+    if (outcome === "seo-source") {reply(res, 422, "Choose the current measurement revision and snapshots from the authorized tenant property."); return;}
     if (outcome === "aeo-conflict") {reply(res, 409, "The question, platform, model or location changed. Use a new query version."); return;}
     if(outcome==="observation-source"){reply(res,422,"Match each observation to its approved measurement plan, workstream, direction and unit.");return;}
     if (outcome === "duplicate-financial") { reply(res, 409, "This financial evidence is already counted in the engagement. Revise the original record."); return; }

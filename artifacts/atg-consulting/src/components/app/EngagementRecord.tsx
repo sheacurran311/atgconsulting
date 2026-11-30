@@ -130,6 +130,14 @@ export function EngagementRecord({record}: {record: Exclude<WorkspaceRecord, {ki
       {reviewedEvidence?.cash && <section aria-label="Financial coverage at publication">
         <EngagementFinanceSummary summary={reviewedEvidence.finance} reconciliation={reviewedEvidence.cash} />
       </section>}
+      {reviewedEvidence?.searchEvidence && <section className="text-sm">
+        <h4 className="font-semibold">Reviewed search evidence · Revision {reviewedEvidence.searchEvidence.version}</h4>
+        <p>Search Console clicks {reviewedEvidence.searchEvidence.searchConsole.baseline} baseline · {reviewedEvidence.searchEvidence.searchConsole.clicks} current.</p>
+        {reviewedEvidence.searchEvidence.ga4 && <p>GA4 organic sessions {reviewedEvidence.searchEvidence.ga4.organicSessions} · Key events {reviewedEvidence.searchEvidence.ga4.keyEvents}.</p>}
+        <p>Sampled answer mentions {reviewedEvidence.searchEvidence.aeo.mentions}/{reviewedEvidence.searchEvidence.aeo.samples}
+          {reviewedEvidence.searchEvidence.aeo.querySet && " · " + reviewedEvidence.searchEvidence.aeo.querySet.reference +
+            " v" + reviewedEvidence.searchEvidence.aeo.querySet.version}</p>
+      </section>}
       {reviewedEvidence?.kpiCoverage && <p className="text-sm">
         {reviewedEvidence.kpiCoverage.atTarget} at target · {reviewedEvidence.kpiCoverage.compared} of {reviewedEvidence.kpiCoverage.total} observations comparable to target
       </p>}

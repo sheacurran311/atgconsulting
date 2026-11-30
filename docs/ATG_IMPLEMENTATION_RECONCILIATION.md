@@ -10,7 +10,7 @@ P3 passed the product gate at `1e22c77` for R3-03/04/05 and W16/W22/W23/W24. The
 
 P4 passed its product gate at `15d3248` with approved Guided/DIFY implementation stage reviews, current-context activation, tenant-safe health and remediation, reviewed offboarding, and the fractional outcome, hours and renewal workflow. The [P4 checkpoint](qa/checkpoints/P4.md) records targeted results and the passing CI run. Real provider acceptance remains separate.
 
-P5 candidate `a3800a7` reconciles admin-only monthly cash, delivery economics, capacity, renewal reviews and approved aggregate benchmarks. See the [P5 checkpoint](qa/checkpoints/P5.md) for targeted evidence and the gate status.
+P5 passed its gate at `a3800a7` with reconciled admin-only monthly cash, delivery economics, capacity, renewal reviews and approved aggregate benchmarks. See the [P5 checkpoint](qa/checkpoints/P5.md) for targeted evidence and the gate status.
 
 # ATG Consulting implementation reconciliation
 

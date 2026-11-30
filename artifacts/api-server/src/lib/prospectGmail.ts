@@ -4,7 +4,7 @@
  * background jobs, or persisted mailbox data.
  */
 import { ReplitConnectors } from "@replit/connectors-sdk";
-import { readProspectPipeline, type SheetProspect } from "./prospectSheet";
+import { MAX_PROSPECT_ROWS, readProspectPipeline, type SheetProspect } from "./prospectSheet";
 
 export const MAX_CONTACTS=12;
 const THREADS_PER_PAGE = 10;
@@ -13,14 +13,14 @@ const EMAIL=/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
 const VALID_ID=/^[A-Za-z0-9_-]{1,160}$/;
 type ConnectorClient=Pick<ReplitConnectors,"proxy">;
 type Header={name?:unknown;value?:unknown};
-type Message={labelIds?:unknown;internalDate?:unknown;payload?:{headers?:Header[]}};
+type Message={id?:unknown;labelIds?:unknown;internalDate?:unknown;payload?:{headers?:Header[]}};
 type GmailThread={id?:unknown;messages?:Message[]};
 type GmailList={threads?:Array<{id?:unknown}>;nextPageToken?:unknown};
 type GmailProfile={emailAddress?:unknown};
 export type GmailMatch = {
   rowNumber:number;businessName:string;contactEmail:string;
   status:"reply_detected"|"outbound_found"|"inbound_without_outbound"|"no_recent_match"|"incomplete"|"error";
-  lastOutboundAt:string|null;lastInboundAt:string|null;threadCount:number;
+  outboundMessageId?: string; lastOutboundAt:string|null;lastInboundAt:string|null;threadCount:number;
   suggestedAction:"review_reply"|"verify_outreach"|"inspect_inbound"|"hold_follow_up"|"none";
 };
 export type GmailReconciliation={
@@ -49,9 +49,10 @@ function messageTime(m:Message):number|null {
   return Number.isSafeInteger(n)&&n>0&&n<8.64e15?n:null;
 }
 export function classifyThreads(
- threads:GmailThread[], prospectEmail:string, accountEmail:string, requireSentLabel=false, since=0
-):Pick<GmailMatch,"status"|"lastOutboundAt"|"lastInboundAt"|"threadCount"> {
+ threads:GmailThread[], prospectEmail:string, accountEmail:string, requireSentLabel=false, since=0, expectedMessageId?: string
+):Pick<GmailMatch,"status"|"lastOutboundAt"|"lastInboundAt"|"threadCount"|"outboundMessageId"> {
   let newestOutbound=0,newestInbound=0,reply=false;
+  let outboundMessageId: string | undefined;
   for(const thread of threads){
     const messages=Array.isArray(thread.messages)?thread.messages:[];
     let firstOutbound=0;
@@ -60,9 +61,12 @@ export function classifyThreads(
       if(at===null || at<since)continue;
       const from=headerValues(m,"from").some(v=>hasAddress(v,accountEmail));
       const toProspect=headerValues(m,"to").some(v=>hasAddress(v,prospectEmail));
-      if(from&&toProspect&&(!requireSentLabel || (Array.isArray(m.labelIds) && m.labelIds.includes("SENT") && !m.labelIds.includes("DRAFT")))){
+      if((!expectedMessageId || m.id === expectedMessageId) && from&&toProspect&&(!requireSentLabel || (Array.isArray(m.labelIds) && m.labelIds.includes("SENT") && !m.labelIds.includes("DRAFT")))){
         firstOutbound=firstOutbound===0?at:Math.min(firstOutbound,at);
-        newestOutbound=Math.max(newestOutbound,at);
+        if (at >= newestOutbound) {
+          newestOutbound = at;
+          outboundMessageId = typeof m.id === "string" && VALID_ID.test(m.id) ? m.id : undefined;
+        }
       }
     }
     for(const m of messages){
@@ -79,7 +83,7 @@ export function classifyThreads(
   const status:GmailMatch["status"]=reply?"reply_detected"
     :newestOutbound?"outbound_found"
     :newestInbound?"inbound_without_outbound":"no_recent_match";
-  return {status,lastOutboundAt:newestOutbound?new Date(newestOutbound).toISOString():null,
+  return {status,...(outboundMessageId ? {outboundMessageId} : {}),lastOutboundAt:newestOutbound?new Date(newestOutbound).toISOString():null,
     lastInboundAt:newestInbound?new Date(newestInbound).toISOString():null,threadCount:threads.length};
 }
 async function getJson(client:ConnectorClient,path:string):Promise<unknown>{
@@ -90,7 +94,7 @@ async function getJson(client:ConnectorClient,path:string):Promise<unknown>{
   }
   return response.json();
 }
-async function reviewContact(client:ConnectorClient,row:Pick<SheetProspect,"rowNumber"|"businessName"|"contactEmail">,account:string,since=0):Promise<GmailMatch>{
+async function reviewContact(client:ConnectorClient,row:Pick<SheetProspect,"rowNumber"|"businessName"|"contactEmail">,account:string,since=0,expectedMessageId?:string):Promise<GmailMatch>{
   const email=normalEmail(row.contactEmail);
   const base={rowNumber:row.rowNumber,businessName:row.businessName,contactEmail:email};
   try{
@@ -123,7 +127,7 @@ async function reviewContact(client:ConnectorClient,row:Pick<SheetProspect,"rowN
       if (!result || typeof result !== "object" || !Array.isArray((result as GmailThread).messages)) throw new Error("Missing Gmail metadata.");
       threads.push(result as GmailThread);
     }
-    const result=classifyThreads(threads,email,account,true,since);
+    const result=classifyThreads(threads,email,account,true,since,expectedMessageId);
     const suggestedAction:GmailMatch["suggestedAction"]=result.status==="reply_detected"?"review_reply"
       :result.status==="outbound_found"?"verify_outreach"
       :result.status==="inbound_without_outbound"?"inspect_inbound":"none";
@@ -144,11 +148,11 @@ export function eligibleContacts(rows:SheetProspect[]){
   const skippedAmbiguous=rows.filter(r=>!r.doNotContact&&!!normalEmail(r.contactEmail)&&counts.get(normalEmail(r.contactEmail))!==1).length;
   return {eligible,skippedSuppressed,skippedAmbiguous};
 }
-export async function verifyProspectMail(contactEmail: string, businessName: string, since: Date, client: ConnectorClient = new ReplitConnectors()) {
+export async function verifyProspectMail(contactEmail: string, businessName: string, since: Date, client: ConnectorClient = new ReplitConnectors(), expectedMessageId?: string) {
   const profile = await getJson(client, "/gmail/v1/users/me/profile") as GmailProfile;
   const account = normalEmail(typeof profile?.emailAddress === "string" ? profile.emailAddress : "");
   if (account !== "shea@atgconsulting.io" || !normalEmail(contactEmail)) throw new Error("Verify the approved ATG mailbox and contact.");
-  const match = await reviewContact(client, {rowNumber: 0, businessName, contactEmail}, account, since.getTime());
+  const match = await reviewContact(client, {rowNumber: 0, businessName, contactEmail}, account, since.getTime(), expectedMessageId);
   if (!match.lastOutboundAt || new Date(match.lastOutboundAt) < since) return null;
   return match;
 }
@@ -157,7 +161,7 @@ export async function reconcileGmail(opts:{
  client?:ConnectorClient;pipelineReader?:typeof readProspectPipeline;expectedAccount?:string;offset?:number;
 }={}):Promise<GmailReconciliation>{
   const offset=opts.offset??0;
-  if(!Number.isSafeInteger(offset)||offset<0||offset>500)throw new Error("Invalid Gmail reconciliation offset.");
+  if(!Number.isSafeInteger(offset)||offset<0||offset>MAX_PROSPECT_ROWS)throw new Error("Invalid Gmail reconciliation offset.");
   const client=opts.client??new ReplitConnectors();
   const profile=await getJson(client,"/gmail/v1/users/me/profile") as GmailProfile;
   const account=normalEmail(typeof profile?.emailAddress==="string"?profile.emailAddress:"");

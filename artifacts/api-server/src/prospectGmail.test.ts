@@ -112,3 +112,14 @@ test("checks replies after the third thread and holds follow-up on incomplete Gm
   assert.equal(limited.matches[0]?.suggestedAction, "hold_follow_up");
   assert.equal(limited.limited, true);
 });
+
+test("verified send selects the exact reviewed message and excludes an old message from the same recipient", () => {
+  const prior = {...msg(account, email, 1700000000000), id: "old"};
+  const selected = {...msg(account, email, 1700000200000), id: "approved"};
+  const replyToOld = msg(email, account, 1700000100000);
+  const threads = [{messages: [prior, replyToOld, selected]}];
+  assert.equal(classifyThreads(threads, email, account, true, 0, "missing").lastOutboundAt, null);
+  const match = classifyThreads(threads, email, account, true, 0, "approved");
+  assert.equal(match.status, "outbound_found");
+  assert.equal(match.outboundMessageId, "approved");
+});

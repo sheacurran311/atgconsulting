@@ -1,3 +1,5 @@
+import { prospectFunnel } from "../lib/prospectFunnel";
+import { assessmentMonth } from "../lib/engagementMeasurement";
 import { contactIdentity, isSuppressed, suppressProspect, suppressionKeys } from "../lib/prospectSuppression";
 /** Admin-only ATG prospect review. No automated outreach or external account connections. */
 import { Router, type RequestHandler } from "express";
@@ -7,7 +9,9 @@ import { withUser, requireAdmin, type AuthedRequest } from "../lib/auth";
 import { assessProspect, mayAdvanceProspect, normalizeProspectDomain, type ProspectStatus } from "../lib/prospecting";
 import { audit } from "../lib/audit";
 import { generateProspectDraft } from "../lib/prospectDraft";
-import { readProspectPipeline } from "../lib/prospectSheet";
+import { ReplitConnectors } from "@replit/connectors-sdk";
+import { executeProspectSync, previewProspectSync } from "../lib/prospectSyncService";
+import { MAX_PROSPECT_ROWS, readProspectPipeline } from "../lib/prospectSheet";
 import { reconcileGmail, verifyProspectMail } from "../lib/prospectGmail";
 import { approveSheetUpdate, ProspectWriteConflict } from "../lib/prospectWriteback";
 import { readUpcomingProspectMeetings } from "../lib/prospectCalendar";
@@ -55,6 +59,8 @@ const Patch = z.object({
   notes: z.string().trim().max(5000).optional(),
   review: Review.optional(),
   outreachDraft: z.string().trim().max(8000).optional(),
+  mailMessageId: z.string().regex(/^[a-zA-Z0-9_-]{1,160}$/).optional(),
+  replyDisposition: z.enum(["positive", "neutral", "negative", "opt-out"]).optional(),
   nextStatus: z.enum(["NEW", "RESEARCHED", "QUALIFIED", "DISQUALIFIED", "DRAFT_READY", "APPROVED", "CONTACTED", "REPLIED", "BOOKED", "WON", "LOST", "SUPPRESSED"]).optional(),
   expectedUpdatedAt: z.string().datetime().optional(),
 }).strict();
@@ -64,7 +70,7 @@ const Patch = z.object({
 // Explicitly requested, read-only Gmail metadata reconciliation. Never writes stages.
 router.get("/admin/prospecting/gmail-reconciliation", async (req, res) => {
   res.setHeader("Cache-Control", "private, no-store");
-  const parsed = z.coerce.number().int().min(0).max(500).safeParse(req.query.offset ?? 0);
+  const parsed = z.coerce.number().int().min(0).max(MAX_PROSPECT_ROWS).safeParse(req.query.offset ?? 0);
   if (!parsed.success) { res.status(422).json({ error: "Invalid Gmail review page." }); return; }
   try {
     res.json(await reconcileGmail({ offset: parsed.data }));
@@ -82,7 +88,7 @@ router.get("/admin/prospecting/calendar-meetings", async (_req, res) => {
 });
 
 const SheetStageApproval = z.object({
-  rowNumber:z.number().int().min(2).max(501),
+  rowNumber:z.number().int().min(2).max(MAX_PROSPECT_ROWS + 1),
   expectedBusiness:z.string().min(1).max(500),
   expectedDomain:z.string().min(1).max(500),
   expectedEmail:z.string().max(500),
@@ -92,6 +98,7 @@ const SheetStageApproval = z.object({
   nextStage:z.enum(["Contacted","Replied"]),
   lastContacted:z.string().max(10),
   nextFollowUp:z.string().max(10),
+  mailMessageId:z.string().regex(/^[a-zA-Z0-9_-]{1,160}$/),
   confirmed:z.literal(true),
 }).strict();
 // Human-initiated, reviewed and intentionally narrow Google Sheet write-back.
@@ -103,7 +110,7 @@ router.post("/admin/prospecting/google-sheet/approve", async (req, res) => {
   try {
     const keys = suppressionKeys(parsed.data.expectedDomain, parsed.data.expectedEmail);
     if (await isSuppressed(prisma, keys)) throw new ProspectWriteConflict("This contact is suppressed in the shared outreach ledger.");
-    const evidence = await verifyProspectMail(parsed.data.expectedEmail, parsed.data.expectedBusiness, new Date(parsed.data.lastContacted + "T00:00:00Z"));
+    const evidence = await verifyProspectMail(parsed.data.expectedEmail, parsed.data.expectedBusiness, new Date(parsed.data.lastContacted + "T00:00:00Z"), undefined, parsed.data.mailMessageId);
     if (!evidence || !evidence.lastOutboundAt || new Intl.DateTimeFormat("sv-SE", {timeZone: "America/Denver"})
       .format(new Date(evidence.lastOutboundAt)) !== parsed.data.lastContacted ||
       (parsed.data.nextStage === "Replied" && evidence.status !== "reply_detected") ||
@@ -146,6 +153,35 @@ router.get("/admin/prospecting/google-sheet", async (_req, res) => {
     const detail = err instanceof Error ? err.message : "Unable to read Google Sheet.";
     res.status(502).json({ error: detail });
   }
+});
+
+const SyncRequest = z.object({domain: z.string().min(1).max(253), resolution: z.enum(["sheet", "canonical"]).optional()}).strict();
+router.get("/admin/prospecting/sync", async (req, res) => {
+  const parsed = SyncRequest.safeParse(req.query);
+  const domain = parsed.success && normalizeProspectDomain(parsed.data.domain);
+  if (!parsed.success || !domain) {res.status(422).json({error: "Enter a valid official domain."}); return;}
+  try {
+    const preview = await previewProspectSync(prisma, domain, new ReplitConnectors(), parsed.data.resolution);
+    res.json({domain, canonicalId: preview.canonical?.id ?? null, sheet: {businessName: preview.sheet.businessName, industry: preview.sheet.category},
+      digest: preview.digest, current: preview.canonical, resolution: parsed.data.resolution, plan: preview.plan,
+      blocked: preview.blocked, lastAttempt: preview.lastAttempt});
+  } catch (error) {res.status(409).json({error: error instanceof Error ? error.message : "Unable to preview prospect reconciliation."});}
+});
+router.post("/admin/prospecting/sync", async (req, res) => {
+  const parsed = SyncRequest.extend({expectedDigest: z.string().regex(/^[a-f0-9]{64}$/), confirmed: z.literal(true)}).safeParse(req.body);
+  const domain = parsed.success && normalizeProspectDomain(parsed.data.domain);
+  if (!parsed.success || !domain) {res.status(422).json({error: "Review and confirm the current sync preview."}); return;}
+  try {
+    const outcome = await executeProspectSync(domain, (req as AuthedRequest).atgUser!.id, parsed.data.expectedDigest, parsed.data.resolution);
+    if (outcome.status === "complete") {res.json(outcome); return;}
+    res.status(409).json({error: "Sync stopped because coverage, identity, suppression, permissions or the source values changed.", ...outcome});
+  } catch (error) {res.status(409).json({error: error instanceof Error ? error.message : "Review the source rows and retry."});}
+});
+
+router.get("/admin/prospecting/funnel", async (req, res) => {
+  const input = z.object({period: assessmentMonth, cohort: assessmentMonth.optional()}).strict().safeParse(req.query);
+  if (!input.success) {res.status(422).json({error: "Use a valid activity and optional cohort month."}); return;}
+  res.json(await prospectFunnel(input.data.period, input.data.cohort));
 });
 
 router.get("/admin/prospecting", async (_req, res) => {
@@ -213,8 +249,9 @@ router.patch("/admin/prospecting/:id", async (req, res) => {
   if (next && next !== "RESEARCHED" && next !== "DISQUALIFIED" && await isSuppressed(prisma, keys)) {
     res.status(409).json({error: "This business or contact is permanently suppressed."}); return;
   }
+  let verifiedMail: Awaited<ReturnType<typeof verifyProspectMail>> = null;
   if (next === "CONTACTED" || next === "REPLIED") {
-    if (!contactVerified || !review?.contact || !old.approvedAt || process.env.ATG_ENABLE_PROSPECT_MAIL_VERIFICATION !== "true") {
+    if (!parsed.data.mailMessageId || (next === "REPLIED" && !parsed.data.replyDisposition) || !contactVerified || !review?.contact || !old.approvedAt || process.env.ATG_ENABLE_PROSPECT_MAIL_VERIFICATION !== "true") {
       res.status(409).json({error: "Verified contact, approved draft, and ATG Gmail verification are required."}); return;
     }
     try {
@@ -223,14 +260,16 @@ router.patch("/admin/prospecting/:id", async (req, res) => {
         contactIdentity(row.contactEmail) === review.contact!.email))) {
         res.status(409).json({error: "The ATG Sheet is incomplete or marks the business Do Not Contact."}); return;
       }
-      const evidence = await verifyProspectMail(review.contact.email, old.businessName, old.approvedAt);
+      const evidence = await verifyProspectMail(review.contact.email, old.businessName, old.approvedAt, undefined, parsed.data.mailMessageId);
       if (!evidence || (next === "REPLIED" && evidence.status !== "reply_detected")) {
         res.status(409).json({error: "Gmail did not confirm the actual activity for this approved contact."}); return;
       }
+      verifiedMail = evidence;
     } catch {
       res.status(502).json({error: "Unable to confirm actual activity using ATG Gmail and the suppression Sheet."}); return;
     }
   }
+  const optedOut = next === "REPLIED" && parsed.data.replyDisposition === "opt-out";
   const score = review ? assessProspect(review) : null;
   if (next === "QUALIFIED" && score?.label !== "QUALIFIED") {
     res.status(422).json({ error: "Qualification requires verified evidence and sufficient contact confidence." }); return;
@@ -249,17 +288,23 @@ router.patch("/admin/prospecting/:id", async (req, res) => {
     businessName: parsed.data.businessName ?? old.businessName,
     industry: parsed.data.industry ?? old.industry,
     notes: parsed.data.notes ?? old.notes,
-    reviewJson: review ? JSON.stringify(review) : old.reviewJson,
+    reviewJson: review ? JSON.stringify(optedOut ? {...review, suppressed: true} : review) : old.reviewJson,
     score: score?.total ?? old.score,
     outreachDraft: draft,
-    status: next ?? old.status,
+    status: optedOut ? "SUPPRESSED" : next ?? old.status,
     approvedById: next === "APPROVED" ? actor.id : next === "DRAFT_READY" ? null : old.approvedById,
     approvedAt: next === "APPROVED" ? new Date() : next === "DRAFT_READY" ? null : old.approvedAt,
   };
-  const result = await prisma.atgProspect.updateMany({ where: { id: old.id, status: old.status, updatedAt: old.updatedAt }, data });
+  const where = {id: old.id, status: old.status, updatedAt: old.updatedAt};
+  const result = optedOut ? await prisma.$transaction(async db => {
+    const updated = await db.atgProspect.updateMany({where, data});
+    if (updated.count) await suppressProspect(db, keys, actor.id, "reviewed-gmail-opt-out");
+    return updated;
+  }) : await prisma.atgProspect.updateMany({where, data});
   if (result.count !== 1) { res.status(409).json({ error: "Prospect was modified concurrently. Reload and retry." }); return; }
   const changed = await prisma.atgProspect.findUniqueOrThrow({ where: { id: old.id } });
-  await audit({ actorUserId: actor.id, action: "ATG_PROSPECT_UPDATE", entity: "AtgProspect", entityId: old.id, meta: { from: old.status, to: changed.status }, ip: req.ip });
+  await audit({ actorUserId: actor.id, action: "ATG_PROSPECT_UPDATE", entity: "AtgProspect", entityId: old.id, meta: { from: old.status, to: changed.status, ...(verifiedMail ? {outboundMessageId: verifiedMail.outboundMessageId,
+    lastOutboundAt: verifiedMail.lastOutboundAt, lastInboundAt: verifiedMail.lastInboundAt, replyDisposition: parsed.data.replyDisposition} : {}) }, ip: req.ip });
   res.json({ ...changed, review: changed.reviewJson ? JSON.parse(changed.reviewJson) : null, scoreReview: score });
 });
 

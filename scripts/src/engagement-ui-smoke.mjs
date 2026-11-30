@@ -30,11 +30,14 @@ const bundle = await build({
       import {Router, Route, Switch} from "wouter";
       import Clients from "./src/pages/admin/clients";
       import Reports from "./src/pages/app/reports";
+      import { ProspectSyncPanel } from "./src/components/admin/ProspectSyncPanel";
+      import { ProspectFunnel } from "./src/components/admin/ProspectFunnel";
       import OwnerMetrics from "./src/components/admin/OwnerMetrics";
       import OperatingGuide from "./src/components/app/OperatingGuide";
       import Demo from "./src/components/sections/WorkflowDemonstration";
       createRoot(document.getElementById("root")).render(<Router><Switch>
         <Route path="/admin/clients/:id/:tab?" component={Clients}/>
+        <Route path="/admin/prospecting"><ProspectSyncPanel afterSync={async () => {}}/><ProspectFunnel/></Route>
         <Route path="/admin/today" component={OwnerMetrics}/>
         <Route path="/app/operations" component={OperatingGuide}/>
         <Route path="/app/reports" component={Reports}/>
@@ -88,6 +91,7 @@ const evidenceDir = process.env.ATG_REPORT_EVIDENCE;
 if (evidenceDir) await mkdir(evidenceDir, {recursive: true});
 const clientReport = "/api/client/engagement-workspace/intake-a/value/" + reportMonth;
 const adminReport = base + "/intake-a/value";
+const crmOnly = process.argv.includes("--crm-review");
 const ownerOnly = process.argv.includes("--owner-period");
 const managedOnly = process.argv.includes("--managed-workflow");
 const guidance = {mode: "guided", specification: {id: "route-service-estimates", version: 1},
@@ -123,6 +127,18 @@ try {
       if (url.pathname === "/api/account" || url.pathname === "/api/client/me") return json({...account, role: clientView ? "CLIENT" : "ADMIN", isAdmin: !clientView});
       if (url.pathname === "/api/admin/clients/client-a") return json(client);
       if (url.pathname === "/api/admin/clients/client-a/prep") return json({});
+      if (url.pathname === "/api/admin/prospecting/sync") {
+        if (method === "POST") {
+          assert.deepEqual(route.request().postDataJSON(), {domain: "fixture.example", expectedDigest: "reviewed", resolution: "canonical", confirmed: true});
+          return json({canonicalId: "prospect-001"});
+        }
+        const resolution = url.searchParams.get("resolution");
+        return json({domain: "fixture.example", canonicalId: "prospect-001", current: {businessName: "Canonical", industry: "Services"},
+          sheet: {businessName: "Sheet", industry: "Services"}, digest: "reviewed", resolution, blocked: false,
+          plan: {desired: {businessName: "Canonical", industry: "Services"}, conflicts: resolution ? [] : ["businessName"], toSheet: true}});
+      }
+      if (url.pathname === "/api/admin/prospecting/funnel") return json({period: "2025-10", cohortSize: 1, limited: false,
+        totals: {qualified: 1}, rows: [{id: "prospect-001", businessName: "Canonical", stages: ["qualified"], netCashCents: 100000}]});
       if (url.pathname === "/api/admin/owner-metrics") {
         assert.equal(url.searchParams.get("period"), "2025-10");
         const row = {workspace: "intake-a", clientId: "client-a", netCashCents: 100000, actualCostCents: 25000,
@@ -289,6 +305,28 @@ try {
       await noOverflow();
       if (evidenceDir) await page.screenshot({path: path.join(evidenceDir, "owner-economics-" + viewport.width + ".png")});
     };
+    const viewCrm = async () => {
+      await page.goto("https://fixture.example.invalid/admin/prospecting");
+      await page.getByLabel("Official business domain").fill("fixture.example");
+      await page.getByRole("button", {name: "Preview changes"}).click();
+      await page.getByText("Conflicting fields: businessName.").waitFor();
+      await page.getByRole("button", {name: "Use canonical values"}).click();
+      await page.getByRole("button", {name: "Apply reviewed sync"}).click();
+      await page.getByText("Reconciled canonical prospect prospect-001").waitFor();
+      await page.getByLabel("Activity month").fill("2025-10");
+      await page.getByRole("button", {name: "Load acquisition activity"}).click();
+      await page.getByText("Prospect activity sources").click();
+      await page.getByText(/Reconciled net/).waitFor();
+      await noOverflow();
+      if (evidenceDir) await page.screenshot({path: path.join(evidenceDir, "crm-review-" + viewport.width + ".png")});
+    };
+    if (crmOnly) {
+      await viewCrm();
+      assert.deepEqual(errors, []);
+      console.log("CRM review passed at " + viewport.width + "px");
+      await page.close();
+      continue;
+    }
     if (ownerOnly) {
       await viewOwnerPeriod();
       assert.deepEqual(errors, []);
@@ -399,6 +437,7 @@ try {
     clientView = false;
     await viewManagedWorkflow();
     await viewOwnerPeriod();
+    await viewCrm();
     assert.deepEqual(errors, []);
     await page.goto("https://fixture.example.invalid/demo");
     await page.getByRole("button", {name: "After", exact: true}).click();
@@ -412,6 +451,6 @@ try {
     });
     await page.close();
   }
-  console.log(ownerOnly ? "PASS: owner period economics and capacity at 390px, 768px and 1440px." : managedOnly ? "PASS: managed and advisory workflows at 390px, 768px and 1440px. All HTTP requests used fixtures." : reportOnly ? "PASS: admin and client published report history at 390px, 768px and 1440px. All HTTP requests used fixtures." :
+  console.log(crmOnly ? "PASS: prospect reconciliation and funnel at 390px, 768px and 1440px." : ownerOnly ? "PASS: owner period economics and capacity at 390px, 768px and 1440px." : managedOnly ? "PASS: managed and advisory workflows at 390px, 768px and 1440px. All HTTP requests used fixtures." : reportOnly ? "PASS: admin and client published report history at 390px, 768px and 1440px. All HTTP requests used fixtures." :
   "PASS: admin readiness, opportunity, measurement, finance, pricing, SLA, ROI, advisory and SEO UI, and client report history, readiness and change-order acceptance and public demo interaction at 390px, 768px and 1440px. All HTTP requests used fixtures.");
 } finally {await browser.close();}

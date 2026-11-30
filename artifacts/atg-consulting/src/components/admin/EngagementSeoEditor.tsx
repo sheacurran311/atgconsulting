@@ -1,4 +1,4 @@
-import type { SeoEvidenceInput } from "@/lib/engagementWorkspace";
+import type { MeasurementPlanInput, SeoEvidenceInput } from "@/lib/engagementWorkspace";
 import { card, choices, formGrid, NumericField, SelectField, TextField } from "./EngagementFields";
 
 const search = {start: "", end: "", clicks: 0, impressions: 0, ctr: 0, averagePosition: 0};
@@ -12,9 +12,10 @@ export function newSeoReport(period: string): SeoEvidenceInput {
 
 type Snapshot = SeoEvidenceInput["current"];
 
-export function EngagementSeoEditor({value, onChange}: {value: SeoEvidenceInput; onChange: (value: SeoEvidenceInput) => void}) {
+export function EngagementSeoEditor({value, onChange, plan}: {value: SeoEvidenceInput; onChange: (value: SeoEvidenceInput) => void; plan?: {version: number; metrics: MeasurementPlanInput["metrics"]} | null}) {
   const useAnalytics = !!value.ga4;
   const set = <K extends keyof SeoEvidenceInput>(key: K, next: SeoEvidenceInput[K]) => onChange({...value, [key]: next});
+  const accepted = plan?.metrics.filter(row => row.kpiId === "search-clicks" && row.estimateWorkstream) ?? [];
   function toggleAnalytics() {
     if (useAnalytics) onChange({...value, ga4: null, previous: {searchConsole: value.previous.searchConsole}, current: {searchConsole: value.current.searchConsole}});
     else onChange({...value, ga4: {...source}, previous: {...value.previous, analytics: {...analytics}}, current: {...value.current, analytics: {...analytics}}});
@@ -35,6 +36,9 @@ export function EngagementSeoEditor({value, onChange}: {value: SeoEvidenceInput;
           </fieldset>;
         })}
       </div>
+      {!!accepted.length && <SelectField label="Accepted Search Console KPI" value={value.measurement?.workstreamId ?? ""}
+        choices={[{value: "", label: "No linked measurement"}, ...accepted.map(row => ({value: row.estimateWorkstream!.id, label: row.workstream}))]}
+        onChange={workstreamId => set("measurement", workstreamId ? {version: plan!.version, kpiId: "search-clicks", workstreamId} : undefined)}/>}
       <button type="button" className="btn-ghost" onClick={toggleAnalytics}>{useAnalytics ? "Remove GA4 dataset" : "Add separate GA4 dataset"}</button>
     </div>
     {(["previous", "current"] as const).map(key => <div className={card} key={key}>
@@ -60,6 +64,10 @@ export function EngagementSeoEditor({value, onChange}: {value: SeoEvidenceInput;
     </div>
     <div className={card}>
       <h3 className="font-bold">Answer engine observations</h3>
+      <TextField label="Query set reference" value={value.querySet?.reference ?? ""} onChange={reference =>
+        set("querySet", reference ? {reference: reference.toUpperCase(), version: value.querySet?.version ?? 1} : undefined)}/>
+      {value.querySet && <NumericField label="Query set version" min={1} value={value.querySet.version} onChange={version =>
+        set("querySet", {...value.querySet!, version: version ?? 1})}/>}
       {value.aeo.map((item, index) => {
         const change = (next: typeof item) => set("aeo", value.aeo.map((entry, i) => i === index ? next : entry));
         return <fieldset key={index} className={formGrid}>

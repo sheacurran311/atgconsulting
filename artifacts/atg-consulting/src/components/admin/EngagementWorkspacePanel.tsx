@@ -258,7 +258,7 @@ function Editor({financialSources, acceptedMeasurementVersion, reportPlan,signed
         }
         return false;
       }} />
-      <EngagementSeoEditor value={seo} onChange={setSeo} />
+      <EngagementSeoEditor plan={reportPlan} value={seo} onChange={setSeo} />
     </>}
     {kind === "change" && <ChangeOrderEditor value={order} onChange={setOrder} locked={record?.status === "accepted"} />}
     {kind === "value" && <ValueEditor plan={reportPlan} config={config} value={value} onChange={setValue} />}
