@@ -5,12 +5,9 @@ import { z } from "zod";
 import { prisma } from "../lib/db";
 import { withUser, requireAdmin, type AuthedRequest } from "../lib/auth";
 import { audit } from "../lib/audit";
+import { acceptedDelivery } from "../lib/acceptedDelivery";
 
 const path = "/admin/clients/:clientId/discovery/:intakeId/delivery";
-const milestoneSchema = z.object({
-  source: z.literal("approved_proposal"),
-  milestones: z.array(z.object({sequence: z.number().int().positive(), title: z.string(), deliverable: z.string(),estimateWorkstream:z.object({workstreamId:z.string().uuid(),estimateVersion:z.number().int().positive(),label:z.string(),specification:specificationRef.optional()}).optional()})).max(50),
-});
 const assignment = z.object({
   consultationId: z.string().min(1).max(100), owner: z.enum(["CLIENT", "ADMIN"]), dueAt: z.string().date(),
   clientVisible: z.boolean(), done: z.boolean(), evidenceReference: z.string().trim().max(500),
@@ -20,17 +17,6 @@ const assignment = z.object({
 const action = {id: true, consultationId: true, owner: true, done: true, dueAt: true,
   specificationId: true, specificationVersion: true, specificationStage: true,
   clientVisible: true, evidenceReference: true, updatedAt: true, sourceMilestoneKey: true} as const;
-
-type Database = Pick<Prisma.TransactionClient, "discoveryIntake" | "discoveryProposal" | "consultation" | "actionItem">;
-async function contract(db: Database, clientId: string, intakeId: string) {
-  if (!await db.discoveryIntake.findFirst({where: {id: intakeId, clientId}, select: {id: true}})) return null;
-  const proposal = await db.discoveryProposal.findUnique({where: {discoveryIntakeId: intakeId}});
-  if (!proposal?.acceptedAt || !proposal.approvedAt || !["approved", "portal_published"].includes(proposal.status)) return null;
-  try {
-    const parsed = milestoneSchema.safeParse(JSON.parse(proposal.deliveryPlanJson));
-    return parsed.success ? {id: proposal.id, approvedAt: proposal.approvedAt, milestones: parsed.data.milestones} : null;
-  } catch {return null;}
-}
 
 export function createDeliveryMilestonesRouter(auth = [withUser, requireAdmin]) {
   const router = Router();
@@ -42,7 +28,7 @@ export function createDeliveryMilestonesRouter(auth = [withUser, requireAdmin]) 
   });
   router.get(path, async (req, res) => {
     const clientId = String(req.params.clientId);
-    const accepted = await contract(prisma, clientId, String(req.params.intakeId));
+    const accepted = await acceptedDelivery(prisma, clientId, String(req.params.intakeId));
     const consultations = accepted ? await prisma.consultation.findMany({
       where: {clientId, status: {not: "CANCELLED"}}, orderBy: {createdAt: "desc"}, take: 100, select: {id: true, title: true},
     }) : [];
@@ -60,7 +46,7 @@ export function createDeliveryMilestonesRouter(auth = [withUser, requireAdmin]) 
     const actor = (req as AuthedRequest).atgUser!;
     try {
       const result = await prisma.$transaction(async db => {
-        const accepted = await contract(db, clientId, intakeId);
+        const accepted = await acceptedDelivery(db, clientId, intakeId);
         const sequence = Number(req.params.sequence);
         const milestone = accepted?.milestones.find(item => item.sequence === sequence);
         if (!accepted || !milestone || !await db.consultation.findFirst({

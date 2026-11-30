@@ -223,3 +223,13 @@ export function slaReportTiming(incident: SlaIncident, calendar: SlaCalendar | u
     severityChanges: incident.severityChanges?.filter(change => Date.parse(change.at) < cutoff),
     pauses: incident.pauses.filter(pause => Date.parse(pause.from) < cutoff)}, calendar, timezone, new Date(cutoff).toISOString());
 }
+
+
+export function reviewedSlaCoverage(incidents: {timing?: ReturnType<typeof slaTiming>}[]) {
+  const count = (key: "responseStatus" | "restorationStatus") => {
+    const statuses = incidents.map(item => item.timing?.[key] ?? "unknown");
+    const countStatus = (status: "met" | "breached" | "open" | "unknown") => statuses.filter(value => value === status).length;
+    return {met: countStatus("met"), breached: countStatus("breached"), open: countStatus("open"), unknown: countStatus("unknown")};
+  };
+  return {incidents: incidents.length, response: count("responseStatus"), restoration: count("restorationStatus")};
+}

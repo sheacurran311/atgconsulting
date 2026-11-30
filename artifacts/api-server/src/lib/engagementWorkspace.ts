@@ -157,6 +157,12 @@ const kpi = z.object({
 });
 
 export const ValueReportInput = z.object({
+  financialCoverage: z.object({
+    collections: z.enum(["reviewed-complete", "partial", "unavailable"]),
+    expenses: z.enum(["reviewed-complete", "partial", "unavailable"]),
+    benefits: z.enum(["reviewed-complete", "partial", "unavailable"]),
+    limitations: text,
+  }).strict().optional(),
   period: reportPeriod, summary: text, nextSteps: text, limitations: text,
   sections: z.object({
     implementation: text, operationalHealth: text, roadmap: text, methodology: text,

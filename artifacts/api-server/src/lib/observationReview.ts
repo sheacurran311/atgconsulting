@@ -19,7 +19,7 @@ export function reviewObservation(row: Observation, plan: MeasurementPlanInput, 
   const observed = normalized !== null && Number.isFinite(normalized) ? normalized : null;
   const variance = (value: number | null) => observed === null || value === null ? null : observed - value;
   return {
-    kpiId: ref.kpiId, version, registryVersion: plan.registryVersion, workstreamId: ref.workstreamId,
+    kpiId: ref.kpiId, version, direction: definition.direction, registryVersion: plan.registryVersion, workstreamId: ref.workstreamId,
     estimateVersion: source.estimateWorkstream!.version, label: source.workstream, baseline: source.baseline, target: source.target,
     projected: row.projected, observed, baselineVariance: variance(source.baseline), targetVariance: variance(source.target),
     forecastVariance: variance(row.projected), basis: sample?.basis ?? "reported", denominatorLabel: definition.denominator,

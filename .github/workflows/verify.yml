@@ -41,7 +41,7 @@ jobs:
       - name: Replay the workflow, fit-call and refund event migrations
         working-directory: artifacts/api-server
         run: |
-          sed -E '/^[[:space:]]+refundEvents[[:space:]]+QuoteRefundEvent/d; /^model QuoteRefundEvent {/,/^}/d' prisma/schema.prisma | sed -E '/^[[:space:]]+contentSha256 String\?/d; /^[[:space:]]+specification(Id|Version|Stage)[[:space:]]/d; /snapshots[[:space:]]+FitCallRevision/d; /^model FitCallRevision \{/,/^}/d' > "$RUNNER_TEMP/previous-schema.prisma"
+          sed -E '/^[[:space:]]+refundEvents[[:space:]]+QuoteRefundEvent/d; /^model QuoteRefundEvent \{/,/^}/d; /^[[:space:]]+contentSha256 String\?/d; /^[[:space:]]+specification(Id|Version|Stage)[[:space:]]/d; /snapshots[[:space:]]+FitCallRevision/d; /^model FitCallRevision \{/,/^}/d' prisma/schema.prisma > "$RUNNER_TEMP/previous-schema.prisma"
           pnpm exec prisma db push --skip-generate --schema "$RUNNER_TEMP/previous-schema.prisma"
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261128000200_milestone_workflow/migration.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f prisma/migrations/20261128000300_fit_call_revisions/migration.sql
@@ -52,5 +52,12 @@ jobs:
       - run: pnpm --filter @workspace/api-server test
       - run: pnpm --filter @workspace/scripts exec playwright install --with-deps chromium
       - run: pnpm --filter @workspace/scripts run test:engagement-ui
+        env:
+          ATG_REPORT_EVIDENCE: ${{ runner.temp }}/atg-engagement-report-evidence
+      - uses: actions/upload-artifact@v4
+        with:
+          name: engagement-report-ui-evidence
+          path: ${{ runner.temp }}/atg-engagement-report-evidence
+          if-no-files-found: error
       - run: pnpm --filter @workspace/scripts run test:marketing-ui
       - run: pnpm audit --prod

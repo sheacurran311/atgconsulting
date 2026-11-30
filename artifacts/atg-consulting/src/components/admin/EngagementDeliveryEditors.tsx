@@ -180,6 +180,22 @@ export function ValueEditor({value,onChange,plan,config}: {plan?:{version:number
         implementation: "", operationalHealth: "", roadmap: "", methodology: "", verifiedCapacityHours: null, capacityEvidence: null,
       })}>Add delivery and methodology sections</button>}
     </div>
+    <section className={card}>
+      <h3 className="font-semibold">Review monthly accounting coverage</h3>
+      {value.financialCoverage ? <>
+        <div className={formGrid}>
+          {(["collections", "expenses", "benefits"] as const).map(category => <SelectField key={category}
+            label={category[0]!.toUpperCase() + category.slice(1) + " coverage"} value={value.financialCoverage![category]}
+            choices={[{value: "reviewed-complete", label: "Reviewed complete"}, {value: "partial", label: "Partial"}, {value: "unavailable", label: "Unavailable"}]}
+            onChange={coverage => set("financialCoverage", {...value.financialCoverage!, [category]: coverage})}/>)}
+          <TextField label="Accounting coverage limitations" value={value.financialCoverage.limitations} multiline
+            onChange={limitations => set("financialCoverage", {...value.financialCoverage!, limitations})}/>
+        </div>
+        <button type="button" className="btn-ghost" onClick={() => set("financialCoverage", undefined)}>Clear coverage review from draft</button>
+      </> : <button type="button" className="btn-ghost" onClick={() => set("financialCoverage", {
+        collections: "unavailable", expenses: "unavailable", benefits: "unavailable", limitations: "",
+      })}>Record coverage review</button>}
+    </section>
     {value.kpis.map((metric, index) => {
       const change = <K extends keyof Metric>(key: K, next: Metric[K]) => set("kpis", value.kpis.map((row, i) => i === index ? {...row, [key]: next} : row));
       return <fieldset key={index} className={card}>

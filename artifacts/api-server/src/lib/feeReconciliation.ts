@@ -102,3 +102,18 @@ export async function workspaceFees(db: Pick<Prisma.TransactionClient, "discover
       .filter(event => !through || utcMonth(event.occurredAt) <= through).map(event => event.providerEventId).sort(),
   }))};
 }
+
+export function actualDeliveryCosts(entries: FinancialEntryInput[], reconciliation: ReturnType<typeof reconcileFees>) {
+  const costs = entries.filter(entry => entry.category === "delivery-cost");
+  const periods = new Set([...costs.map(entry => entry.financialPeriod), ...reconciliation.cashPeriods.map(entry => entry.period)]);
+  return [...periods].sort((a, b) => b.localeCompare(a)).map(period => {
+    const rows = costs.filter(row => row.financialPeriod === period);
+    const sources = rows.map(({reference, title, sourceSystem, sourceRecord, workstream, grossCents, delivery}) =>
+      ({reference, title, sourceSystem, sourceRecord, workstream, grossCents, delivery}));
+    const costCents = rows.length ? rows.reduce((sum, row) => sum + row.grossCents, 0) : null;
+    const cash = reconciliation.cashPeriods.find(row => row.period === period)?.netCents ?? null;
+    const contributionCents = cash !== null && costCents !== null ? cash - costCents : null;
+    return {period, sources, costCents, collectedCents: cash, contributionCents,
+      marginPercent: contributionCents !== null && cash !== null && cash > 0 ? contributionCents / cash * 100 : null};
+  });
+}

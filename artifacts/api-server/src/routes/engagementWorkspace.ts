@@ -1,11 +1,12 @@
-import {workspaceFees} from "../lib/feeReconciliation";
+import {actualDeliveryCosts, workspaceFees} from "../lib/feeReconciliation";
+import { acceptedDelivery } from "../lib/acceptedDelivery";
 import {reviewObservation} from "../lib/observationReview";
 import { randomUUID } from "node:crypto";
 import { conflictingAeoVersions } from "../lib/seoEvidence";
 import { lockClientGovernance } from "../lib/clientGovernanceLock";
 import { workflowSpecifications } from "../lib/workflowSpecifications";
 import { clientReportEvidence, renderValueReport, type ReportSnapshot } from "../lib/valueReportDocument";
-import { SlaIncident, slaReportTiming, slaTiming } from "../lib/slaClock";
+import { SlaIncident, reviewedSlaCoverage, slaReportTiming, slaTiming } from "../lib/slaClock";
 import { FinancialEntry, financialEvidenceReferences, sharesFinancialSource, normalizeFinancialReference, sumFinancialLedger, type FinancialEntryInput } from "../lib/financialBenefitLedger";
 import { contractBindingFor, digestOf } from "../lib/engagementContract";
 import { workflowEstimateCatalog, workflowEstimateCatalogVersion } from "../lib/workflowEstimateCatalog";
@@ -24,7 +25,7 @@ import {
 } from "../lib/engagementWorkspace";
 
 import {
-  assessmentReference, clientMeasurementPlan, forecast, kpiRegistry, kpiRegistryVersion, MeasurementPlan, OpportunityReview,
+  assessmentReference, clientMeasurementPlan, forecast, forecastInputsAreOrdered, kpiRegistry, kpiRegistryVersion, MeasurementPlan, OpportunityReview,
   ReadinessReview, readinessLevels, readinessRubric,
 } from "../lib/engagementMeasurement";
 import { opportunity, readiness } from "../lib/consultingIntelligence";
@@ -91,7 +92,8 @@ function record(row: {kind: string; version: number; status: string; period: str
   if (kind === "readiness") return {...result, calculation: readiness(ReadinessReview.parse(content).scores)};
   if (kind === "measurement") {
     const plan = MeasurementPlan.parse(content);
-    return {...result, calculation: plan.forecast ? forecast(plan.forecast) : null,
+    const calculation = plan.forecast ? forecast(plan.forecast) : null;
+    return {...result, calculation, forecastOrdered: calculation ? forecastInputsAreOrdered(calculation) : null,
       definitions: kpiRegistry.filter(item => plan.metrics.some(metric => metric.kpiId === item.id))};
   }
   if (kind === "estimate") return {...result, calculation: priceEngagement(SavedEstimate.parse(content).input)};
@@ -245,6 +247,7 @@ export function createEngagementWorkspaceRouter(
       financialSummary: sumFinancialLedger(entries, reconciliation.cashPeriods, reconciliation.undatedRefundCents),
       reportPlans, acceptedMeasurementVersion: accepted ? reportPlans.at(-1)?.version ?? null : null,
       feeReconciliation: reconciliation,
+      actualDelivery: actualDeliveryCosts(entries, reconciliation),
       financialSources: {provider: providerSources, reviewed: entries.map(({reference, title, category, financialPeriod}) =>
         ({reference, title, category, financialPeriod}))},
       signedDocuments:await prisma.document.findMany({where:{clientId:scope.clientId,contentSha256:{not:null},visibleToClient:true},
@@ -496,10 +499,12 @@ export function createEngagementWorkspaceRouter(
           const incident = SlaIncident.parse(JSON.parse(row.content));
           const agreement = agreements.get(incident.slaVersion);
           const timing = agreement && slaReportTiming(incident, agreement.calendar, agreement.timezone, report.period, now);
-          return timing !== undefined ? [{reference: row.period, version: row.version, slaVersion: incident.slaVersion, timing}] : [];
+          return timing !== undefined ? [{reference: row.period, version: row.version, slaVersion: incident.slaVersion, exceptions: incident.exceptions, timing}] : [];
         });
-        const financialEntries = financialRows.map(row => FinancialEntry.parse(JSON.parse(row.content)));
+        const financialEntries = financialRows.map(row => FinancialEntry.parse(JSON.parse(row.content))).filter(row => row.category !== "delivery-cost");
         const {reconciliation, providerSources} = await workspaceFees(db, scope, financialEntries, report.period);
+        if (report.financialCoverage?.collections === "reviewed-complete" &&
+            (reconciliation.undatedRefundCents || reconciliation.conflictingManualRecords)) return "collection-coverage";
         const readinessRows = await db.engagementRevision.findMany({where: {...scope, kind: "readiness", status: "published",
           period: {lte: report.period}}, orderBy: [{period: "asc"}, {version: "asc"}]});
         const readinessSource = (row: typeof readinessRows[number]) => {
@@ -508,14 +513,40 @@ export function createEngagementWorkspaceRouter(
         };
         const readinessBaseline = readinessRows[0];
         const readinessCurrent = readinessRows.at(-1);
+        const delivery = scope.workspace === unlinked ? null : await acceptedDelivery(db, scope.clientId, scope.workspace);
+        const keys = delivery?.milestones.map(item => delivery.id + ":" + item.sequence) ?? [];
+        const assignments = keys.length ? await db.actionItem.findMany({where: {consultation: {clientId: scope.clientId},
+          sourceMilestoneKey: {in: keys}, clientVisible: true}, select: {
+            sourceMilestoneKey: true, id: true, updatedAt: true, dueAt: true, done: true, specificationStage: true,
+          }}) : [];
+        const milestones = delivery?.milestones.flatMap(item => {
+          const assignment = assignments.find(row => row.sourceMilestoneKey === delivery.id + ":" + item.sequence);
+          return assignment ? [{
+            sequence: item.sequence, title: item.title, deliverable: item.deliverable, done: assignment.done,
+            stage: assignment.specificationStage, dueOn: assignment.dueAt?.toISOString().slice(0, 10) ?? null,
+            workstreamId: item.estimateWorkstream?.workstreamId,
+          }] : [];
+        }) ?? [];
+        const advisory = await db.engagementRevision.findFirst({where: {...scope, kind: "advisory", status: "published", period: report.period},
+          orderBy: {version: "desc"}});
+        const advisoryContent = advisory ? AdvisoryInput.parse(JSON.parse(advisory.content)) : null;
+        const compared = observations.filter(row => row?.targetVariance != null);
+        const atTarget = compared.filter(row => row!.direction === "decrease" ? row!.targetVariance! <= 0 : row!.targetVariance! >= 0).length;
+        const forecasts = measurement?.forecast ? forecast(measurement.forecast) : null;
         const snapshot: ReportSnapshot = {
           observations, measurementVersion: source?.version ?? null,
-          forecasts: measurement && measurement.forecast ? forecast(measurement.forecast) : null,
+          forecasts, forecastOrdered: forecasts ? forecastInputsAreOrdered(forecasts) : null,
           readiness: readinessBaseline && readinessCurrent ? {
             baseline: readinessSource(readinessBaseline), current: readinessSource(readinessCurrent),
           } : null,
-          incidents, cash: reconciliation, finance: sumFinancialLedger(financialEntries, reconciliation.cashPeriods),
-          sources: {finance: financialRows.map(row => ({reference: row.period, version: row.version})), provider: providerSources},
+          incidents, slaCoverage: reviewedSlaCoverage(incidents), delivery: milestones, kpiCoverage: {compared: compared.length, atTarget, total: report.kpis.length},
+          roadmap: advisory && advisoryContent ? {version: advisory.version, entries: advisoryContent.roadmap} : null,
+          cash: reconciliation, finance: sumFinancialLedger(financialEntries, reconciliation.cashPeriods),
+          sources: {finance: financialRows.map(row => ({reference: row.period,
+            version: row.version, financialPeriod: FinancialEntry.parse(JSON.parse(row.content)).financialPeriod})), provider: providerSources,
+            assignments: assignments.map(row => ({id: row.id, updatedAt: row.updatedAt?.toISOString() ?? null})),
+            deliveryApprovedAt: delivery?.approvedAt.toISOString(),
+          },
         };
         await db.engagementRevision.create({data: {...where, kind: "value-evidence", version: latest.version + 1, status: "internal",
           content: JSON.stringify(snapshot), actorUserId: actor.id}});
@@ -551,6 +582,7 @@ export function createEngagementWorkspaceRouter(
     if(outcome==="observation-source"){reply(res,422,"Match each observation to its approved measurement plan, workstream, direction and unit.");return;}
     if (outcome === "duplicate-financial") { reply(res, 409, "This financial evidence is already counted in the engagement. Revise the original record."); return; }
     if (outcome === "measurement-amendment") { reply(res, 409, "Use the current accepted measurement revision and record the written authorization and effective reporting month."); return; }
+    if (outcome === "collection-coverage") { reply(res, 422, "Resolve undated refunds or conflicting receipts before recording complete collections coverage."); return; }
     if (outcome === "evidence") { reply(res, 422, "Record evidence for at least one readiness dimension before publication."); return; }
     if (outcome === "proposal") {reply(res, 409, "Link an accepted proposal before publishing a change order."); return;}
     if (outcome === "conflict") { reply(res, 409, "A current saved draft is required. Reload before publishing."); return; }
@@ -670,7 +702,9 @@ export function createEngagementWorkspaceRouter(
     const financialScopes = new Map<string, FinancialEntryInput[]>();
     for (const row of financialRows) {
       const group = financialScopes.get(row.workspace) ?? [];
-      group.push(FinancialEntry.parse(JSON.parse(row.content)));
+      const entry = FinancialEntry.parse(JSON.parse(row.content));
+      if (entry.category === "delivery-cost") continue;
+      group.push(entry);
       financialScopes.set(row.workspace, group);
     }
     const financeRows=await Promise.all(sites.map(async workspace=>{

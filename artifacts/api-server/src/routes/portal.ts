@@ -1,5 +1,5 @@
 import { contractBindingFor } from "../lib/engagementContract";
-import { clientMeasurementPlan, forecast, kpiRegistry, MeasurementPlan } from "../lib/engagementMeasurement";
+import { clientMeasurementPlan, forecast, forecastInputsAreOrdered, kpiRegistry, MeasurementPlan } from "../lib/engagementMeasurement";
 import { SlaInput } from "../lib/engagementWorkspace";
 import { savedQuote } from "../lib/customQuote";
 import { livePaymentsEnabled, testPaymentsEnabled } from "../lib/quotePayments";
@@ -154,10 +154,11 @@ router.get("/portal/proposal", resolve, requireAuth, async (req, res) => {
       }),
     ]);
     const plan = MeasurementPlan.parse(JSON.parse(measurement.content));
+    const calculation = plan.forecast ? forecast(plan.forecast) : null;
     return {
       digest: binding.digest, additionalHourlyCents: binding.additionalHourlyCents,
       measurement: {kind: "measurement", workspace: scope.workspace, version: measurement.version, status: measurement.status,
-        period: measurement.period, createdAt: measurement.createdAt, content: clientMeasurementPlan(plan), calculation: plan.forecast ? forecast(plan.forecast) : null,
+        period: measurement.period, createdAt: measurement.createdAt, content: clientMeasurementPlan(plan), calculation, forecastOrdered: calculation ? forecastInputsAreOrdered(calculation) : null,
         definitions: kpiRegistry.filter(item => plan.metrics.some(metric => metric.kpiId === item.id))},
       sla: sla && {kind: "sla", workspace: scope.workspace, version: sla.version, status: sla.status,
         period: sla.period, createdAt: sla.createdAt, content: SlaInput.parse(JSON.parse(sla.content))},

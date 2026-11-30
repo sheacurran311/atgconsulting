@@ -10,7 +10,7 @@ import EngagementGoogleSeo from "./EngagementGoogleSeo";
 import { useEffect, useState } from "react";
 import { Link } from "wouter";
 import { adminJson } from "@/lib/adminWork";
-import type { EstimateCatalog, FinancialSummary, MeasurementConfig, PublishedIncident, WorkspaceRecord, WorkspaceSource } from "@/lib/engagementWorkspace";
+import { usd, type EstimateCatalog, type FinancialSummary, type MeasurementConfig, type PublishedIncident, type WorkspaceRecord, type WorkspaceSource } from "@/lib/engagementWorkspace";
 import { card, SelectField, TextField } from "./EngagementFields";
 import { emptyEstimate, EngagementEstimateEditor } from "./EngagementEstimateEditor";
 import { AdvisoryEditor, ChangeOrderEditor, newChangeOrder, defaultAdvisory, defaultSla, newValueReport, SlaEditor, ValueEditor } from "./EngagementDeliveryEditors";
@@ -24,7 +24,8 @@ type Intake = {id: string; status: string; createdAt: string; engagementId: stri
 type OpportunityOption = {reference:string;version:number;title:string;serviceId:string};
 type DocumentOption={id:string;title:string};
 type ReportPlan={version:number;effectiveMonth?: string;metrics:import("@/lib/engagementWorkspace").MeasurementPlanInput["metrics"]};
-type Snapshot = {financialSources?: FinancialSources; feeReconciliation?:import("@/lib/engagementWorkspace").FeeReconciliation;reportPlans?: ReportPlan[]; acceptedMeasurementVersion?: number | null; signedDocuments?:DocumentOption[];reviewedOpportunities?:OpportunityOption[];records: WorkspaceRecord[]; source: WorkspaceSource | null; contextVersion?: number; measurement?: MeasurementConfig; financialSummary?: FinancialSummary; executedSlaVersions?: number[]; latestSlaVersion?: number | null};
+type ActualDelivery = ReturnType<typeof import("../../../../api-server/src/lib/feeReconciliation").actualDeliveryCosts>;
+type Snapshot = {actualDelivery?: ActualDelivery; financialSources?: FinancialSources; feeReconciliation?:import("@/lib/engagementWorkspace").FeeReconciliation;reportPlans?: ReportPlan[]; acceptedMeasurementVersion?: number | null; signedDocuments?:DocumentOption[];reviewedOpportunities?:OpportunityOption[];records: WorkspaceRecord[]; source: WorkspaceSource | null; contextVersion?: number; measurement?: MeasurementConfig; financialSummary?: FinancialSummary; executedSlaVersions?: number[]; latestSlaVersion?: number | null};
 const tabs = [{value: "readiness", label: "Readiness"}, {value: "opportunity", label: "Opportunities"}, {value: "measurement", label: "Value Measurement Plan"}, {value: "estimate", label: "Pricing"}, {value: "sla", label: "SLA"}, {value: "sla-incident", label: "SLA performance"}, {value: "value", label: "Monthly ROI"}, {value: "financial", label: "Financial evidence"}, {value: "advisory", label: "Fractional AI leadership"}, {value: "seo", label: "SEO and AEO"}, {value: "change", label: "Change orders"}] as const;
 const usesPeriod = (kind: Kind) => kind === "value" || kind === "advisory" || kind === "seo" || kind === "readiness";
 const usesKey = (kind: Kind) => usesPeriod(kind) || kind === "change" || kind === "opportunity" || kind === "financial" || kind === "sla-incident";
@@ -116,6 +117,19 @@ function Workspace({url, clientId, catalog, specifications}: {url: string; clien
       {snapshot.feeReconciliation && <p className="text-sm">{snapshot.feeReconciliation.matchedRecords} matched evidence records ·
         {" "}{snapshot.feeReconciliation.unmatchedManualRecords} independent manual payment records</p>}
       <EngagementFinanceSummary summary={snapshot.financialSummary} reconciliation={snapshot.feeReconciliation} />
+    </section>}
+    {kind === "financial" && !!snapshot?.actualDelivery?.length && <section className={card}>
+      <h3 className="font-bold">Internal delivery contribution</h3>
+      <p className="text-sm">The cash-based figures use reviewed costs and dated collections. Check coverage for each period.</p>
+      {snapshot.actualDelivery.map(row => <details key={row.period} className="text-sm">
+        <summary className="cursor-pointer">{row.period} · {usd(row.collectedCents)} net collections · {usd(row.costCents)} actual delivery cost</summary>
+        <p>Documented contribution {usd(row.contributionCents)} · Margin {row.marginPercent === null ? "Unavailable" : row.marginPercent.toFixed(1) + "%"}</p>
+        {row.sources.length ? <ul className="list-disc pl-5">{row.sources.map(source => <li key={source.reference}>
+          <button type="button" className="underline" onClick={() => setFinancialRef(source.reference)}>{source.reference} · {source.title}</button>
+          {" · "}{usd(source.grossCents)}{source.delivery?.hours != null && " · " + source.delivery.hours + " hours"}
+          {" · "}{source.sourceSystem}{" · "}{source.sourceRecord}
+        </li>)}</ul> : <p>No reviewed costs for this period.</p>}
+      </details>)}
     </section>}
     {loading ? <p role="status">Loading workspace…</p> : error ? <p role="alert" className="text-red-600">{error} <button type="button" onClick={() => setReload(value => value + 1)} className="btn-ghost">Retry</button></p> :
       snapshot && (!usesKey(kind) || key) && <Editor key={kind + key} kind={kind} period={key} record={record} url={url} clientId={clientId} specifications={specifications} catalog={catalog}
@@ -253,7 +267,7 @@ function Editor({financialSources, acceptedMeasurementVersion, reportPlan,signed
       <div className="flex flex-wrap gap-2">
         <button type="button" className="btn-primary" disabled={busy || !dirty || record?.status === "accepted"} onClick={() => void change("save")}>Save draft revision</button>
         {kind !== "estimate" && record?.status === "draft" && <button type="button" className="btn-ghost" disabled={busy || dirty}
-          onClick={() => void change("publish")}>{kind === "opportunity" ? "Record reviewed opportunity" : "Publish reviewed copy to client"}</button>}
+          onClick={() => void change("publish")}>{kind === "opportunity" ? "Record reviewed opportunity" : kind === "financial" ? "Record reviewed financial evidence" : "Publish reviewed copy to client"}</button>}
         {record && <button type="button" className="btn-ghost" disabled={busy} onClick={() => loadHistory()}>Load revision history</button>}
         {error && <button type="button" className="btn-ghost" disabled={busy} onClick={onReload}>Reload saved workspace</button>}
       </div>
@@ -281,7 +295,7 @@ function Editor({financialSources, acceptedMeasurementVersion, reportPlan,signed
           {item.reviewedEvidence?.sources && <div className="my-2">
             <h4 className="font-semibold">Internal source revisions</h4>
             <ul className="list-disc pl-5">
-              {item.reviewedEvidence.sources.finance.map(source => <li key={source.reference}>{source.reference} · revision {source.version}</li>)}
+              {item.reviewedEvidence.sources.finance.map(source => <li key={source.reference}>{source.reference} · revision {source.version}{source.financialPeriod && " · period " + source.financialPeriod}</li>)}
               {item.reviewedEvidence.sources.provider.map(source => <li key={source.installmentId}>
                 {source.installmentId} · received {source.receivedAt}{source.refundEventIds.length > 0 && " · Refund events " + source.refundEventIds.join(", ")}
               </li>)}

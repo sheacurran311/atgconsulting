@@ -3,7 +3,7 @@ import { kpiRegistry, readinessLevels, readinessRubric } from "../../artifacts/a
 import { transformationServices } from "../../artifacts/api-server/src/lib/transformationServices.ts";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
@@ -64,7 +64,8 @@ const sample = {kind: "change", workspace: "intake-a", period: "CO-001", version
 const reportMonth = "2025-10";
 const reportFixture = {kind: "value", workspace: "intake-a", period: reportMonth, version: 2,
   status: "published", createdAt: "2025-11-15T16:00:00Z", content: {
-    period: reportMonth, summary: "Original October outcomes", nextSteps: "Continue monitoring", limitations: "Synthetic sample",
+    period: reportMonth, summary: "Original October outcomes",
+    financialCoverage: {collections: "reviewed-complete", expenses: "partial", benefits: "partial", limitations: "Reviewed accounting subset"}, nextSteps: "Continue monitoring", limitations: "Synthetic sample",
     projectedCapacityHours: null, projectedCashCents: null, actualCostCents: null, realized: [],
     kpis: [{name: "Request processing time", unit: "minutes", owner: "Client", direction: "decrease", baseline: 8,
       projected: 6, observed: 120, observationStart: "2025-10-01", observationEnd: "2025-10-07",
@@ -77,6 +78,8 @@ const reportFixture = {kind: "value", workspace: "intake-a", period: reportMonth
     baselineVariance: -2, targetVariance: 1, forecastVariance: 0, basis: "per-unit"}]}};
 const revisedReport = {...reportFixture, version: 4, content: {...reportFixture.content, summary: "Amended October outcomes"}};
 const reportOnly = process.argv.includes("--report-history");
+const evidenceDir = process.env.ATG_REPORT_EVIDENCE;
+if (evidenceDir) await mkdir(evidenceDir, {recursive: true});
 const clientReport = "/api/client/engagement-workspace/intake-a/value/" + reportMonth;
 const adminReport = base + "/intake-a/value";
 const browser = await chromium.launch({headless: true, ...(process.env.ATG_CHROMIUM_EXECUTABLE
@@ -101,7 +104,11 @@ try {
       if (url.pathname === "/api/admin/clients/client-a") return json(client);
       if (url.pathname === "/api/admin/clients/client-a/prep") return json({});
       if (url.pathname === base) return json({workflowSpecifications, intakes: [{id: "intake-a", status: "reviewed", createdAt: "2026-11-20T15:00:00.000Z", engagementId: null}]});
-      if ([base + "/unlinked", base + "/intake-a"].includes(url.pathname)) return json({records: [draft, readinessDraft, ...(url.pathname.endsWith("/intake-a") ? [revisedReport] : [])].filter(Boolean), source: null, measurement, contextVersion: 2});
+      if ([base + "/unlinked", base + "/intake-a"].includes(url.pathname)) return json({records: [draft, readinessDraft, ...(url.pathname.endsWith("/intake-a") ? [revisedReport] : [])].filter(Boolean), source: null, measurement, contextVersion: 2,
+        actualDelivery: url.pathname.endsWith("/intake-a") ? [{period: reportMonth, collectedCents: 100000, costCents: 25000,
+          contributionCents: 75000, marginPercent: 75, sources: [{reference: "COST-P3", title: "Fixture internal delivery cost",
+            sourceSystem: "Operator ledger", sourceRecord: "cost-private-a", grossCents: 25000, delivery: {hours: 5}}]}] : [],
+      });
       if (url.pathname === base + "/unlinked/readiness" && method === "PUT") {
         const data = route.request().postDataJSON();
         assert.equal(data.content.scores.infrastructure.score, 2);
@@ -153,6 +160,12 @@ try {
     const viewAdminHistory = async () => {
       await page.goto("https://fixture.example.invalid/admin/clients/client-a/engagement");
       await page.getByLabel("Client engagement").selectOption("intake-a");
+      await page.getByRole("button", {name: "Financial evidence", exact: true}).click();
+      await page.getByText(/2025-10 · \$1,000.00 net collections/).click();
+      await page.getByText("COST-P3 · Fixture internal delivery cost").waitFor();
+      await page.getByText(/Margin 75.0%/).waitFor();
+      await noOverflow();
+      if (evidenceDir) await page.screenshot({path: path.join(evidenceDir, "admin-private-cost-" + viewport.width + ".png")});
       await page.getByRole("button", {name: "Monthly ROI", exact: true}).click();
       await page.getByLabel("Report month", {exact: true}).fill(reportMonth);
       await page.getByRole("button", {name: "Load revision history"}).click();
@@ -162,6 +175,8 @@ try {
       assert.equal(await page.getByRole("link", {name: "Open print-ready report"}).getAttribute("href"),
         adminReport + "/" + reportMonth + "/2/print");
       await noOverflow();
+      await page.getByText("Original October outcomes").scrollIntoViewIfNeeded();
+      if (evidenceDir) await page.screenshot({path: path.join(evidenceDir, "admin-original-report-" + viewport.width + ".png")});
     };
     const viewClientHistory = async () => {
       await page.getByText("Monthly value report · " + reportMonth, {exact: true}).click();
@@ -172,8 +187,12 @@ try {
       await page.getByText("6 projected · 6 observed").waitFor();
       await page.getByText(/90 covered minutes as of/).waitFor();
       assert.equal(await page.getByText("PAY-P3 · revision 4").count(), 0);
+      assert.equal(await page.getByText("Fixture internal delivery cost").count(), 0);
+      await page.getByText("Reviewed accounting subset", {exact: true}).waitFor();
       assert.equal(await page.getByRole("link", {name: "Open print-ready report"}).getAttribute("href"), clientReport + "/2/print");
       await noOverflow();
+      await page.getByText("6 projected · 6 observed").scrollIntoViewIfNeeded();
+      if (evidenceDir) await page.screenshot({path: path.join(evidenceDir, "client-original-report-" + viewport.width + ".png")});
     };
     if (reportOnly) {
       await viewAdminHistory();

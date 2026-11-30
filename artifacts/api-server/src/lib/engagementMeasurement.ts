@@ -148,6 +148,14 @@ export function forecast(input: z.infer<typeof ForecastInput>) {
   }>;
 }
 
+export function forecastInputsAreOrdered(results: ReturnType<typeof forecast>) {
+  const measures = ["capacityHours", "monthlyBenefitCents", "cumulativeNetCents"] as const;
+  return measures.every(key => {
+    const [low, middle, high] = forecastScenarios.map(scenario => results[scenario][key]);
+    return low == null || middle == null || high == null || (low <= middle && middle <= high);
+  });
+}
+
 export const evidenceClasses = ["System verified", "Document verified", "Client reported", "Estimated", "Not yet measurable"] as const;
 const metric = z.object({
   estimateWorkstream: z.object({id:z.string().uuid(),version:z.number().int().positive()}).strict().optional(),

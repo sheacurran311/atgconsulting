@@ -8,6 +8,7 @@ import { randomUUID } from "node:crypto";
 import express, { type RequestHandler } from "express";
 import request from "supertest";
 import Stripe from "stripe";
+import { createDeliveryMilestonesRouter } from "./routes/deliveryMilestones";
 import { quoteLiveWebhook } from "./routes/quotePayments";
 import { emptyBusinessContext } from "./lib/businessContext";
 import { opportunity, readiness } from "./lib/consultingIntelligence";
@@ -433,7 +434,7 @@ test("P3 publishes and reopens the original normalized KPI, reconciled cash and 
     next();
   };
   const app = express().post("/stripe/live", express.raw({type: "application/json"}), quoteLiveWebhook)
-    .use(express.json(), createEngagementWorkspaceRouter([auth], [auth]), createPortalRouter(auth));
+    .use(express.json(), createEngagementWorkspaceRouter([auth], [auth]), createPortalRouter(auth), createDeliveryMilestonesRouter([auth]));
   const api = request(app);
   const base = "/admin/clients/" + clientId + "/engagement-workspace/" + intake.id;
   const clientBase = "/client/engagement-workspace/" + intake.id + "/value/";
@@ -458,6 +459,10 @@ test("P3 publishes and reopens the original normalized KPI, reconciled cash and 
         setupDirectCents: 0, monthlyDirectCents: 0, setupFeeCents: 100000, monthlyFeeCents: 0}]};
     const saved = await save("estimate", {source: null, input: estimate, formulaVersion: 1});
     const workstreamId = saved.body.content.input.workstreams[0].workstreamId;
+    const milestone = {sequence: 1, title: "Review request queue", deliverable: "Route a synthetic request",
+      estimateWorkstream: {workstreamId, estimateVersion: saved.body.version, label: "Requests"}};
+    await prisma.discoveryProposal.update({where: {id: proposal.id},
+      data: {deliveryPlanJson: JSON.stringify({source: "approved_proposal", milestones: [milestone]})}});
     const initialMeasure = {...plan, evaluationOn: "2025-10-01", forecast: {
       ...assumption, monthlyWorkload: 150, minutesPerUnit: 8, hourlyCostCents: 3000,
       conservative: {...scenario, incrementalMonthlyRevenueCents: 0, realizablePercent: 0, reductionPercent: 10},
@@ -489,6 +494,17 @@ test("P3 publishes and reopens the original normalized KPI, reconciled cash and 
       content: JSON.stringify(binding), actorUserId: owner!.id}});
     await api.post("/portal/proposal/accept").set("x-fixture", "client")
       .send({proposalId: proposal.id, approvedAt: approvedAt.toISOString(), bindingDigest: binding.digest}).expect(200);
+
+    const consultation = await prisma.consultation.create({data: {clientId, title: "Fixture implementation review"}});
+    const assignMilestone = "/admin/clients/" + clientId + "/discovery/" + intake.id + "/delivery/1";
+    const assignment = {consultationId: consultation.id, owner: "ADMIN", dueAt: "2025-10-30", clientVisible: true, done: true,
+      evidenceReference: "private-delivery-proof", expectedUpdatedAt: null};
+    const acceptedAssignment = (await api.put(assignMilestone).set("x-fixture", "admin").send(assignment).expect(200)).body;
+    const advisory = {title: "Reviewed roadmap", objectives: "Improve queue ownership", meetingCadence: "Monthly", decisionOwner: "Client",
+      scope: "Review", exclusions: "Replacement", includedHours: 2, hoursUsed: 1, period: "2025-10", nextReview: "2025-11-30",
+      roadmap: [{item: "Audit queue", owner: "Client", due: "2025-11-30", status: "planned"}], decisions: [], vendors: []};
+    await save("advisory", advisory);
+    await publish("advisory", advisory.period);
 
     const installment = await prisma.quoteInstallment.create({data: {clientId, proposalId: proposal.id,
       stage: 0, amountCents: 100000, liveMode: true, authorizedAt: approvedAt}});
@@ -532,7 +548,8 @@ test("P3 publishes and reopens the original normalized KPI, reconciled cash and 
     await save("readiness", currentReadiness);
     await publish("readiness", currentReadiness.period);
     const sampleEvidence = {classification: "system export", reference: "private-kpi-export", capturedOn: "2025-10-08", method: "private-system-query"};
-    const report = {period: "2025-10", summary: "October outcomes", limitations: "Reviewed subset of records", nextSteps: "Review",
+    const report = {period: "2025-10", summary: "October outcomes",
+      financialCoverage: {collections: "reviewed-complete", expenses: "partial", benefits: "partial", limitations: "Additional cost sources are pending"}, limitations: "Reviewed subset of records", nextSteps: "Review",
       kpis: [{name: "Processing time", unit: "minutes", direction: "decrease", owner: "Client",
         planMetric: {version: 2, kpiId: "processing-time", workstreamId}, baseline: 8, projected: 6, observed: 120,
         baselineStart: "2025-09-01", baselineEnd: "2025-09-15", observationStart: "2025-10-01", observationEnd: "2025-10-07",
@@ -559,6 +576,11 @@ test("P3 publishes and reopens the original normalized KPI, reconciled cash and 
       baseline: {period: "2025-09", version: 2, score: 100, coverage: 6},
       current: {period: "2025-10", version: 2, score: null, coverage: 5},
     });
+    assert.deepEqual(october.kpiCoverage, {compared: 1, atTarget: 0, total: 1});
+    assert.equal(october.delivery[0].workstreamId, workstreamId);
+    assert.equal(october.delivery[0].done, true);
+    assert.equal(october.roadmap.version, 2);
+    assert.equal(october.roadmap.entries[0].status, "planned");
     const observation = october.observations[0];
     assert.deepEqual([observation.version, observation.baseline, observation.target, observation.observed,
       observation.baselineVariance, observation.targetVariance, observation.forecastVariance], [2, 8, 5, 6, -2, 1, 0]);
@@ -570,6 +592,8 @@ test("P3 publishes and reopens the original normalized KPI, reconciled cash and 
     assert.equal(october.finance.investmentCents, 110000);
     assert.equal(nov.finance.investmentCents, 90000);
     assert.ok(Math.abs(nov.finance.roiPercent - (-200 / 3)) < 0.00001);
+    assert.deepEqual(october.slaCoverage.response, {met: 0, breached: 0, open: 1, unknown: 0});
+    assert.deepEqual(nov.slaCoverage.restoration, {met: 1, breached: 0, open: 0, unknown: 0});
     const firstSla = october.incidents[0];
     assert.deepEqual([firstSla.version, firstSla.slaVersion, firstSla.timing.asOf, firstSla.timing.elapsedCoveredMinutes,
       firstSla.timing.response, firstSla.timing.responseStatus, firstSla.timing.restorationStatus],
@@ -593,6 +617,10 @@ test("P3 publishes and reopens the original normalized KPI, reconciled cash and 
     await publish("financial", expense.reference, 3);
     await save("sla-incident", {...incident, respondedAt: "2025-11-04T16:15:00Z"}, 2);
     await publish("sla-incident", incident.reference, 3);
+    await api.put(assignMilestone).set("x-fixture", "admin").send({...assignment, done: false,
+      expectedUpdatedAt: acceptedAssignment.updatedAt}).expect(200);
+    await save("advisory", {...advisory, roadmap: advisory.roadmap.map(row => ({...row, status: "done"}))}, 2);
+    await publish("advisory", advisory.period, 3);
     await save("value", {...report, summary: "October amended"}, 2);
     await publish("value", report.period, 3);
 
@@ -614,19 +642,53 @@ test("P3 publishes and reopens the original normalized KPI, reconciled cash and 
     const history = await api.get(base + "/value/history").query({period: report.period}).set("x-fixture", "admin").expect(200);
     const [current, old] = [4, 2].map(version => history.body.records.find((row: {version: number}) => row.version === version));
     assert.equal(current.reviewedEvidence.finance.investmentCents, 115000);
+    assert.equal(current.reviewedEvidence.delivery[0].done, false);
+    assert.equal(current.reviewedEvidence.roadmap.version, 4);
+    assert.deepEqual(old.reviewedEvidence.sources.assignments, [{id: acceptedAssignment.id, updatedAt: acceptedAssignment.updatedAt}]);
     assert.equal(old.reviewedEvidence.finance.investmentCents, 110000);
-    assert.deepEqual(old.reviewedEvidence.sources.finance.find((item: {reference: string}) => item.reference === payment.reference), {reference: "PAY-P3", version: 4});
+    assert.deepEqual(old.reviewedEvidence.sources.finance.find((item: {reference: string}) => item.reference === payment.reference), {reference: "PAY-P3", version: 4, financialPeriod: "2025-10"});
     assert.equal(old.reviewedEvidence.sources.provider[0].installmentId, installment.id);
     assert.equal(old.reviewedEvidence.sources.provider[0].refundEventIds.length, 0);
     const print = await api.get(clientBase + report.period + "/2/print").set("x-fixture", "client").expect(200);
     assert.match(print.text, /\$1,000\.00 gross receipts · \$0\.00 refunds · \$1,000\.00 net collections/);
     assert.match(print.text, /90 covered minutes as of 2025-11-01T06:00:00.000Z/);
     assert.match(print.text, /<td>8<\/td><td>6<\/td><td>6<\/td><td>minutes per unit<\/td>/);
+    assert.equal(print.text.match(/<section>/g)?.length, 9);
+    assert.match(print.text, /Route a synthetic request · Complete/);
+    assert.match(print.text, /Advisory revision 2/);
+    assert.match(print.text, /expenses partial/);
     assert.doesNotMatch(print.text, /October amended|private-|4321/);
     const adminPrint = await api.get(base + "/value/" + report.period + "/2/print").set("x-fixture", "admin").expect(200);
     assert.equal(adminPrint.text, print.text);
     await load(report.period, 2, "other").expect(404);
     await api.get(clientBase + report.period + "/2/print").set("x-fixture", "other").expect(404);
+
+    const source = {...financial, financialPeriod: "2025-12", capturedOn: "2025-12-05", eventOn: "2025-12-05"};
+    const invoice = {...source, reference: "INV-P3", category: "engagement-invoice", sourceRecord: "private-manual-invoice",
+      grossCents: 50000, attributableCents: 50000};
+    await save("financial", invoice);
+    await publish("financial", invoice.reference);
+    const partial = {...source, reference: "PARTIAL-P3", category: "engagement-payment", paymentInvoice: invoice.reference,
+      sourceRecord: "private-manual-receipt", grossCents: 12500, attributableCents: 12500};
+    await save("financial", partial);
+    await publish("financial", partial.reference);
+    const reverse = {...partial, reference: "REV-P3", reversalOf: partial.reference, sourceRecord: "private-refund-receipt",
+      grossCents: -2500, attributableCents: -2500, adjustmentReason: "Reviewed partial cash reversal"};
+    await save("financial", reverse);
+    await publish("financial", reverse.reference);
+    const cost = {...source, reference: "COST-P3", category: "delivery-cost", title: "private-delivery-cost", sourceRecord: "private-delivery-ledger",
+      financialPeriod: "2025-10", eventOn: "2025-10-29", grossCents: 25000, attributableCents: 25000, delivery: {kind: "implementation", hours: 5}};
+    await save("financial", cost);
+    await publish("financial", cost.reference);
+    const operatorFinance = (await api.get(base).set("x-fixture", "admin").expect(200)).body;
+    assert.deepEqual([operatorFinance.feeReconciliation.manualInvoiceCents, operatorFinance.feeReconciliation.manualInvoiceBalanceCents,
+      operatorFinance.feeReconciliation.collectedCents], [50000, 40000, 90000]);
+    const internalPeriod = operatorFinance.actualDelivery.find((row: {period: string}) => row.period === "2025-10");
+    assert.deepEqual([internalPeriod.costCents, internalPeriod.collectedCents, internalPeriod.contributionCents, internalPeriod.marginPercent],
+      [25000, 100000, 75000, 75]);
+    const clientWorkspace = (await api.get("/client/engagement-workspace").set("x-fixture", "client").expect(200)).body;
+    assert.equal(clientWorkspace.finance[0].investmentCents, 105000);
+    assert.doesNotMatch(JSON.stringify(clientWorkspace), /private-delivery-cost|private-delivery-ledger|actualDelivery|private-delivery-proof/);
   } finally {
     await prisma.quoteInstallment.deleteMany({where: {proposalId: proposal.id}});
     await prisma.discoveryProposal.delete({where: {id: proposal.id}});

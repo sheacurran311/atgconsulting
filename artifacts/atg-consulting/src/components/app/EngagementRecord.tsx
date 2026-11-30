@@ -87,6 +87,7 @@ export function EngagementRecord({record}: {record: Exclude<WorkspaceRecord, {ki
       {calculation && <section className="space-y-2">
         <h4 className="font-semibold">Forecast scenarios</h4>
         <p>Estimates use the reviewed assumptions. Recovered employee capacity is measured independently of projected financial benefits.</p>
+        {record.forecastOrdered === false && <p>Scenario results vary by measure and assumption.</p>}
         <div className="grid gap-3 xl:grid-cols-3">{Object.entries(calculation).map(([key, result]) => <section key={key} className="rounded-lg border border-canvas-border p-3">
           <h5 className="mb-1 font-semibold capitalize">{key}</h5>
           <dl className="space-y-2">
@@ -120,9 +121,18 @@ export function EngagementRecord({record}: {record: Exclude<WorkspaceRecord, {ki
         <Fact label="Documented net cash benefit">{usd(calculation.netCashCents)}</Fact>
         <Fact label="Realized ROI">{calculation.actualRoiPercent === null ? "Unavailable" : valueText(calculation.actualRoiPercent) + "%"}</Fact>
       </dl>
+      {content.financialCoverage && <dl className="grid gap-2 text-sm sm:grid-cols-3">
+        {(["collections", "expenses", "benefits"] as const).map(key => <Fact key={key} label={key[0]!.toUpperCase() + key.slice(1) + " coverage"}>
+          {content.financialCoverage![key].replace("reviewed-complete", "Reviewed complete")}
+        </Fact>)}
+        <Fact label="Accounting coverage limitations">{content.financialCoverage.limitations}</Fact>
+      </dl>}
       {reviewedEvidence?.cash && <section aria-label="Financial coverage at publication">
         <EngagementFinanceSummary summary={reviewedEvidence.finance} reconciliation={reviewedEvidence.cash} />
       </section>}
+      {reviewedEvidence?.kpiCoverage && <p className="text-sm">
+        {reviewedEvidence.kpiCoverage.atTarget} at target · {reviewedEvidence.kpiCoverage.compared} of {reviewedEvidence.kpiCoverage.total} observations comparable to target
+      </p>}
       {content.kpis.map((metric, index) => {
         const comparison = reviewedEvidence?.observations?.[index];
         return <section key={index} className="space-y-2 rounded-lg border border-canvas-border p-3 text-sm">
@@ -146,6 +156,7 @@ export function EngagementRecord({record}: {record: Exclude<WorkspaceRecord, {ki
       </section>;})}
       {reviewedEvidence?.forecasts && <section className="space-y-2 text-sm">
         <h4 className="font-semibold">Forecasts in the reviewed measurement plan</h4>
+        {reviewedEvidence.forecastOrdered === false && <p>Scenario results vary by measure and assumption.</p>}
         <dl className="grid gap-2 sm:grid-cols-3">{Object.entries(reviewedEvidence.forecasts).map(([name, forecast]) =>
           <Fact key={name} label={name[0]!.toUpperCase() + name.slice(1)}>
             {valueText(forecast.capacityHours)} hours/month · {usd(forecast.monthlyBenefitCents)} projected monthly benefit
@@ -161,15 +172,32 @@ export function EngagementRecord({record}: {record: Exclude<WorkspaceRecord, {ki
           <Fact label="Strategic roadmap">{content.sections.roadmap}</Fact>
           <Fact label="Evidence and methodology">{content.sections.methodology}</Fact>
         </>}
+        {!!reviewedEvidence?.delivery?.length && <Fact label="Reviewed implementation milestones">
+          <ul className="list-disc pl-5">{reviewedEvidence.delivery.map(item => <li key={item.sequence}>
+            {item.title} · {item.deliverable} · {item.done ? "Complete" : "Open"}{item.stage && " · " + item.stage}
+          </li>)}</ul>
+        </Fact>}
+        {!!reviewedEvidence?.roadmap?.entries.length && <Fact label={"Reviewed roadmap, advisory revision " + reviewedEvidence.roadmap.version}>
+          <ul className="list-disc pl-5">{reviewedEvidence.roadmap.entries.map((item, index) => <li key={index}>
+            {item.item} · {item.status} · {item.owner} · {item.due}
+          </li>)}</ul>
+        </Fact>}
         {reviewedEvidence?.readiness && <Fact label="Readiness at publication">
           {([["Original", reviewedEvidence.readiness.baseline], ["Current", reviewedEvidence.readiness.current]] as const).map(([label, row]) =>
             <div key={label}>{label} · {row.period} revision {row.version} · {valueText(row.score)} · {row.coverage}/6 dimensions</div>)}
         </Fact>}
         {!!reviewedEvidence?.incidents.length && <Fact label="Reviewed SLA incidents">
+          {reviewedEvidence.slaCoverage && <ul className="list-disc pl-5">
+            {(["response", "restoration"] as const).map(key => {
+              const coverage = reviewedEvidence.slaCoverage![key];
+              return <li key={key}>{key[0]!.toUpperCase() + key.slice(1)} · {coverage.met} met · {coverage.breached} breached · {coverage.open} open · {coverage.unknown} unknown</li>;
+            })}
+          </ul>}
           <ul className="list-disc pl-5">{reviewedEvidence.incidents.map(item => <li key={item.reference}>
             {item.reference} · incident revision {item.version}{item.slaVersion && " · executed SLA revision " + item.slaVersion}
             {item.timing && <> · {valueText(item.timing.elapsedCoveredMinutes)} covered minutes as of {item.timing.asOf}
               {" · Response " + item.timing.responseStatus + " · Restoration " + item.timing.restorationStatus}</>}
+            {item.exceptions && " · " + item.exceptions}
           </li>)}</ul>
         </Fact>}
         {!!record.reviewedEvidence?.finance.investmentRecords && <Fact label="Cumulative ROI at report publication">
