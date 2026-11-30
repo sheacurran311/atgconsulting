@@ -2,8 +2,9 @@ import { Router } from "express";
 import { prisma } from "../lib/db";
 import { withUser, requireAdmin, type AuthedRequest } from "../lib/auth";
 import { cents, savedQuote } from "../lib/customQuote";
-import { SavedEstimate, priceEngagement } from "../lib/engagementWorkspace";
+import { AdvisoryInput, SavedEstimate, priceEngagement } from "../lib/engagementWorkspace";
 import { contractBindingFor } from "../lib/engagementContract";
+import { advisoryUtilization } from "../lib/advisoryReview";
 import { FinancialEntry } from "../lib/financialBenefitLedger";
 
 const router = Router();
@@ -31,6 +32,17 @@ router.get("/admin/owner-metrics", withUser, requireAdmin, async (req, res) => {
     prisma.engagementRevision.findMany({where: {kind: "financial", status: "published"}, orderBy: {version: "desc"},
       distinct: ["clientId", "workspace", "period"], select: {content: true}}),
   ]);
+  const advisoryRevisions = await prisma.engagementRevision.findMany({
+    where: {kind: "advisory", status: "published"}, orderBy: [{period: "desc"}, {version: "desc"}],
+    distinct: ["clientId", "workspace"], take: 101, include: {client: {select: {company: true}}},
+  });
+  const advisoryPortfolio = advisoryRevisions.slice(0, 100).map(row => {
+    const input = AdvisoryInput.parse(JSON.parse(row.content));
+    return {clientId: row.clientId, workspace: row.workspace, company: row.client.company, title: input.title,
+      version: row.version, period: row.period, utilization: advisoryUtilization(input.review, input.includedHours, input.hoursUsed),
+      outcomes: input.review?.objectives.length ?? null, atRisk: input.review?.objectives.filter(item => item.status === "at-risk").length ?? null,
+      renewal: input.review?.renewal ?? null};
+  });
   const [completedIntakes, completedFitCalls, upcomingConsultations, heldConsultations, openMilestones, overdueMilestones, suppressedIdentities] = stats;
   const accepted = proposals.filter(row => row.acceptedAt);
   const draft = proposals.filter(row => row.status === "draft");
@@ -61,6 +73,7 @@ router.get("/admin/owner-metrics", withUser, requireAdmin, async (req, res) => {
   const openStatuses = Object.fromEntries(pipeline.map(row => [row.status, row._count._all]));
   const recurring = estimates.filter(row => row.pricing.termMonths > 0);
   res.json({
+    advisoryPortfolio, completeAdvisoryCoverage: advisoryRevisions.length <= 100,
     asOf: now.toISOString(), completeProposalCoverage: proposals.length <= maximumProposals,
     pipeline: openStatuses, funnel: {completedIntakes, completedFitCalls, upcomingConsultations, heldConsultations, suppressedIdentities},
     proposals: {draft: draft.length, approvedAwaitingAcceptance: approved.length, accepted: accepted.length,

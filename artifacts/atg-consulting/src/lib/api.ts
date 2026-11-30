@@ -263,7 +263,7 @@ export interface PlanResult {
 export interface AccountIdentity { id: string; email: string | null; name: string | null; role: string; isAdmin: boolean; clientId: string | null }
 export interface ClientProfile { id: string; email: string | null; name: string | null; role: string; isAdmin: boolean; clientId: string | null; tier: string; status: string | null; digestEmailOptIn: boolean; helpStyle?: string | null }
 export interface WorkflowItem { id: string; area: string; title: string; done: boolean; order: number }
-export interface ActionItem { id: string; owner: string; text: string; done: boolean; dueAt: string | null; readOnly?: boolean }
+export interface ActionItem { id: string; owner: string; text: string; done: boolean; dueAt: string | null; readOnly?: boolean; authorizationReviewRequired?: boolean }
 export interface Consultation { id: string; title: string; scheduledAt: string | null; durationMin: number; notes: string | null; status: string; recordingUrl: string | null; actionItems: ActionItem[] }
 export interface Document { id: string; title: string; type: string; mime: string; size: number; visibleToClient: boolean; createdAt: string }
 export interface Report { id: string; date: string; kind: string; contentMarkdown: string; status: string; publishedAt: string | null }

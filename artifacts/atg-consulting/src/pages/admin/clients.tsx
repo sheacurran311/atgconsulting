@@ -502,7 +502,7 @@ function OutputsTab({ client, onRefresh }: { client: ClientDetail; onRefresh: ()
     try {
       let id = workflowId;
       if (id === "new") {
-        const created = await api.admin.createWorkflow(client.id, { name, description, area, status: "live" });
+        const created = await api.admin.createWorkflow(client.id, { name, description, area, status: "designing" });
         id = created.id;
       }
       await api.admin.postOutput(client.id, { workflowId: id, type, subject, content });

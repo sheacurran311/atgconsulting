@@ -1,3 +1,4 @@
+import { managedMilestoneHolds } from "../lib/acceptedDelivery";
 import { legacyAssessmentFor } from "../lib/assessmentPresence";
 /**
  * Client portal routes — authenticated client accessing their own data.
@@ -247,10 +248,12 @@ router.get("/client/consultations", async (req, res) => {
   if (!clientId) return;
   const consultations = await prisma.consultation.findMany({
     where: { clientId },
-    include: { actionItems: {where: {clientVisible: true}, orderBy: {createdAt: "asc"}, select: {id:true, consultationId:true, owner:true, text:true, done:true, dueAt:true, createdAt:true, sourceMilestoneKey:true}} },
+    include: { actionItems: {where: {clientVisible: true}, orderBy: {createdAt: "asc"}, select: {id:true, consultationId:true, owner:true, text:true, done:true, dueAt:true, createdAt:true, sourceMilestoneKey:true, specificationStage:true}} },
     orderBy: { scheduledAt: "desc" },
   });
-  res.json(consultations.map((call) => ({ ...customerConsultation(call), actionItems: call.actionItems.map(({sourceMilestoneKey, ...item}) => ({...item, readOnly: !!sourceMilestoneKey})) })));
+  const holds = await managedMilestoneHolds(prisma, clientId, consultations.flatMap(call => call.actionItems));
+  res.json(consultations.map(call => ({...customerConsultation(call), actionItems: call.actionItems.map(({sourceMilestoneKey, specificationStage, ...item}) =>
+    ({...item, readOnly: Boolean(sourceMilestoneKey), ...(holds.has(item.id) ? {authorizationReviewRequired: true} : {})}))})));
 });
 
 router.get("/client/consultations/:id", async (req, res) => {
@@ -258,10 +261,12 @@ router.get("/client/consultations/:id", async (req, res) => {
   if (!clientId) return;
   const c = await prisma.consultation.findFirst({
     where: { id: req.params.id, clientId },
-    include: { actionItems: {where: {clientVisible: true}, orderBy: {createdAt: "asc"}, select: {id:true, consultationId:true, owner:true, text:true, done:true, dueAt:true, createdAt:true, sourceMilestoneKey:true}} },
+    include: { actionItems: {where: {clientVisible: true}, orderBy: {createdAt: "asc"}, select: {id:true, consultationId:true, owner:true, text:true, done:true, dueAt:true, createdAt:true, sourceMilestoneKey:true, specificationStage:true}} },
   });
   if (!c) { res.status(404).json({ error: "Not found." }); return; }
-  res.json({ ...customerConsultation(c), actionItems: c.actionItems.map(({sourceMilestoneKey, ...item}) => ({...item, readOnly: !!sourceMilestoneKey})) });
+  const holds = await managedMilestoneHolds(prisma, clientId, c.actionItems);
+  res.json({...customerConsultation(c), actionItems: c.actionItems.map(({sourceMilestoneKey, specificationStage, ...item}) =>
+    ({...item, readOnly: Boolean(sourceMilestoneKey), ...(holds.has(item.id) ? {authorizationReviewRequired: true} : {})}))});
 });
 
 router.patch("/client/action-items/:id", async (req, res) => {

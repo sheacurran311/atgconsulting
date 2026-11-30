@@ -5,6 +5,7 @@ import express, { type RequestHandler } from "express";
 import request from "supertest";
 import { prisma } from "./lib/db";
 import type { AuthedRequest } from "./lib/auth";
+import { emptyBusinessContext } from "./lib/businessContext";
 import { createDeliveryMilestonesRouter } from "./routes/deliveryMilestones";
 import { createClientRouter } from "./routes/client";
 
@@ -47,8 +48,17 @@ test("accepted milestones reuse existing actions with tenant limits and publicat
     const created = await request(app).put(path + "/1").set(admin).send({...payload, workflow: {reference, stage: "specified"}}).expect(200);
     assert.equal((await request(app).get("/client/consultations/" + meeting!.id).set(client).expect(200)).body.actionItems.length, 0);
     await request(app).put(path + "/1").set(admin).send(payload).expect(409);
-    const published = await request(app).put(path + "/1").set(admin).send({...payload, clientVisible: true, done: true,
-      workflow, evidenceReference: "private approval log", expectedUpdatedAt: created.body.updatedAt}).expect(200);
+    const next = {...payload, clientVisible: true, done: true, workflow, evidenceReference: "private approval log", expectedUpdatedAt: created.body.updatedAt};
+    await request(app).put(path + "/1").set(admin).send(next).expect(409);
+    await prisma.businessContextVersion.create({data: {clientId, version: 1, actorUserId: user!.id,
+      content: JSON.stringify({...emptyBusinessContext(clientId), decisionOwner: "Client", accessReview: "confirmed",
+        dataReview: "confirmed", humanOversight: "confirmed", regulatedReview: "not-applicable"})}});
+    const activation = {contextVersion: 1, approvedOn: "2025-10-01", authorizationReference: "private-context-authorization"};
+    const published = await request(app).put(path + "/1").set(admin).send({...next, activation}).expect(200);
+    await prisma.businessContextVersion.create({data: {clientId, version: 2, actorUserId: user!.id,
+      content: JSON.stringify({...emptyBusinessContext(clientId), version: 2, accessReview: "blocked"})}});
+    await request(app).put(path + "/1").set(admin).send({...next, activation, expectedUpdatedAt: published.body.updatedAt,
+      workflow: {...workflow, stage: "production-tested"}}).expect(409);
     assert.equal(published.body.specificationStage, "installed");
     assert.equal(published.body.specificationId, reference.id);
     const legacy = await request(app).put(path + "/1").set(admin).send({...payload, clientVisible: true, done: true,
@@ -58,6 +68,7 @@ test("accepted milestones reuse existing actions with tenant limits and publicat
     const visible = (await request(app).get("/client/consultations/" + meeting!.id).set(client).expect(200)).body.actionItems;
     assert.equal(visible[0].readOnly, true);
     assert.equal(visible[0].done, true);
+    assert.equal(visible[0].authorizationReviewRequired, true);
     assert.doesNotMatch(JSON.stringify(visible), /private approval log|specificationStage|specificationId|route-service-estimates/);
     await request(app).patch("/client/action-items/" + created.body.id).set(client).expect(409);
     await request(app).get("/client/consultations/" + meeting!.id).set("x-fixture", "other").expect(404);

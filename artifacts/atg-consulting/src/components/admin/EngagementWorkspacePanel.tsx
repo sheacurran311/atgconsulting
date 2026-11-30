@@ -243,7 +243,7 @@ function Editor({financialSources, acceptedMeasurementVersion, reportPlan,signed
       <AdminSlaPerformance url={url} revision={record?.version}/>
       <EngagementSlaIncident value={incident} change={setIncident} versions={executedSlas} recorded={!!record} />
     </>}
-    {kind === "advisory" && <AdvisoryEditor value={advisory} onChange={next => setAdvisory({...next, period})} />}
+    {kind === "advisory" && <AdvisoryEditor opportunities={opportunities} measurement={reportPlan} value={advisory} onChange={next => setAdvisory({...next, period})} />}
     {kind === "seo" && <>
       <EngagementGoogleSeo clientId={clientId} onImport={(provider, baseline, current) => {
         if (baseline.data.end >= current.data.start || !current.data.end.startsWith(period) || baseline.property !== current.property) return false;

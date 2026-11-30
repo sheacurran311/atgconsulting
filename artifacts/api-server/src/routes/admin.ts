@@ -399,6 +399,9 @@ router.post("/admin/clients/:id/workflows", async (req, res) => {
   if (!client) { res.status(404).json({ error: "Client not found." }); return; }
   const parsed = WorkflowCreateSchema.safeParse(req.body);
   if (!parsed.success) { res.status(422).json({ error: "name, description, and area are required.", issues: parsed.error.flatten() }); return; }
+  if (parsed.data.status === "live") {
+    res.status(409).json({error: "Use the reviewed operating guide to record live managed implementation."}); return;
+  }
   const wf = await prisma.workflow.create({
     data: {
       clientId:  client.id,
@@ -429,6 +432,9 @@ router.patch("/admin/workflows/:id", async (req, res) => {
   if (Object.keys(data).length === 0) { res.status(422).json({ error: "No editable fields." }); return; }
   const existing = await prisma.workflow.findUnique({ where: { id: req.params.id as string } });
   if (!existing) { res.status(404).json({ error: "Workflow not found." }); return; }
+  if (parsed.data.status === "live" || (existing.status === "live" && parsed.data.schedule)) {
+    res.status(409).json({error: "Review the operating guide before recording a live workflow or changing its schedule."}); return;
+  }
   const wf = await prisma.workflow.update({ where: { id: existing.id }, data });
   res.json(wf);
 });

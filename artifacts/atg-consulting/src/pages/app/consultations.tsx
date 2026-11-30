@@ -129,7 +129,7 @@ function ConsultationDetailBody({ id }: { id: string }) {
                       <button type="button" disabled={a.readOnly} onClick={() => toggleAction(a.id)} aria-label={a.readOnly ? a.done ? "Verified complete" : "Awaiting verification" : a.done ? "Mark undone" : "Mark done"} className={`mt-0.5 flex-shrink-0 w-5 h-5 rounded border-2 flex items-center justify-center transition-colors ${a.done ? "bg-blue border-blue text-white" : "border-canvas-border"}`}>
                         {a.done && <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" /></svg>}
                       </button>
-                      <span className={`text-sm ${a.done ? "line-through text-canvas-text" : "text-canvas-text"}`}>{a.text}{a.readOnly && <span className="mt-1 block text-xs">{a.owner === "ADMIN" ? "ATG" : "Client"} · {a.done ? "Verified" : "Awaiting verification"}</span>}</span>
+                      <span className={`text-sm ${a.done ? "line-through text-canvas-text" : "text-canvas-text"}`}>{a.text}{a.readOnly && <span className="mt-1 block text-xs">{a.owner === "ADMIN" ? "ATG" : "Client"} · {a.authorizationReviewRequired ? "Authorization review required" : a.done ? "Verified" : "Awaiting verification"}</span>}</span>
                     </li>
                   ))}
                 </ul>

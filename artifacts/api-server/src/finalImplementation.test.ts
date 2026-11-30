@@ -14,6 +14,7 @@ import { emptyBusinessContext } from "./lib/businessContext";
 import { opportunity, readiness } from "./lib/consultingIntelligence";
 import { forecast, ForecastInput, kpiRegistry, MeasurementPlan, OpportunityReview } from "./lib/engagementMeasurement";
 import { FinancialEntry, sharesFinancialSource, sumFinancialLedger } from "./lib/financialBenefitLedger";
+import { managedPlaybook, managedPlaybookOptions } from "./lib/managedPlaybook";
 import { buildOperatingPlan, operatingGovernanceReasons, publishedOperatingPlan } from "./lib/operatingPlan";
 import { SlaIncident, slaTiming } from "./lib/slaClock";
 import { classifyThreads } from "./lib/prospectGmail";
@@ -24,6 +25,7 @@ import { contractBindingFor, newContractBinding } from "./lib/engagementContract
 
 import { transformationServices } from "./lib/transformationServices";
 import { createEngagementWorkspaceRouter } from "./routes/engagementWorkspace";
+import { createAdminRouter } from "./routes/admin";
 import { createOperationsRouter } from "./routes/operations";
 import { createPortalRouter } from "./routes/portal";
 import { reviewedInvestment } from "./lib/customQuote";
@@ -223,6 +225,14 @@ test("legacy workflow classification, stale authorization, and private publicati
   assert.match(operatingGovernanceReasons(check)[0]!, /current Business Context/);
   assert.deepEqual(operatingGovernanceReasons({...check, context: {version: 1, profile: cleared("first")}}), []);
   assert.equal(publishedOperatingPlan(current).workflows[0]!.authorization, undefined);
+  const pilot = {...prior, workflows: [{...prior.workflows[0]!, status: "configured" as const,
+    authorization: {contextVersion: 2, approvedOn: "2026-11-25", scope: "Inbound routing pilot", reference: "Reviewed approval"},
+    inboundPilot: {scope: "inbound-only" as const, approvedOn: "2026-11-25", fallbackOwner: "Operator",
+      disclosure: "Reviewed caller disclosure", testEvidence: "Synthetic routing results"},
+    playbook: {mode: "guided" as const, specification: {id: "observe-inbound-routing-pilot", version: 1 as const},
+      reviews: [{stage: "kickoff" as const, reviewedOn: "2026-11-25", evidence: "Reviewed"},
+        {stage: "access" as const, reviewedOn: "2026-11-25", evidence: "Reviewed"}]}}]};
+  assert.deepEqual(operatingGovernanceReasons({...input, current: pilot}), []);
 });
 
 test("Gmail reconciliation for a Sent transition excludes drafts and the qualification rubric uses approved weights", () => {
@@ -500,11 +510,41 @@ test("P3 publishes and reopens the original normalized KPI, reconciled cash and 
     const assignment = {consultationId: consultation.id, owner: "ADMIN", dueAt: "2025-10-30", clientVisible: true, done: true,
       evidenceReference: "private-delivery-proof", expectedUpdatedAt: null};
     const acceptedAssignment = (await api.put(assignMilestone).set("x-fixture", "admin").send(assignment).expect(200)).body;
+    const authorizedChange = {reference: "CO-P4", title: "Additional review", scope: "Queue governance review", reason: "Reviewed",
+      timeline: "October", acceptance: "Client authorization", includedHours: 2, additionalHourlyCents: 10000,
+      additionalFeeCents: 20000, commercialTerms: "Manual approval"};
+    await save("change", authorizedChange);
+    await publish("change", authorizedChange.reference);
+    const backlog = {reference: "OP-P4", title: "Review queued work", scores: opportunityScores,
+      validatedFacts: "Queue example reviewed", assumptions: "", missingInformation: "", recommendation: "Recheck owner", adjustmentReason: ""};
+    await save("opportunity", backlog);
+    await publish("opportunity", backlog.reference);
+    const objectiveId = randomUUID();
+    const time = (minutes: number, status: string) => ({id: randomUUID(), on: "2025-10-05", objectiveId, minutes,
+      status, evidence: "private-advisory-timesheet", ...(status === "approved-additional" ? {changeReference: authorizedChange.reference} : {})});
     const advisory = {title: "Reviewed roadmap", objectives: "Improve queue ownership", meetingCadence: "Monthly", decisionOwner: "Client",
-      scope: "Review", exclusions: "Replacement", includedHours: 2, hoursUsed: 1, period: "2025-10", nextReview: "2025-11-30",
-      roadmap: [{item: "Audit queue", owner: "Client", due: "2025-11-30", status: "planned"}], decisions: [], vendors: []};
+      scope: "Review", exclusions: "Replacement", includedHours: 2, hoursUsed: 0, period: "2025-10", nextReview: "2025-11-30",
+      roadmap: [{item: "Audit queue", owner: "Client", due: "2025-11-30", status: "planned"}],
+      decisions: [{date: "2025-10-05", decision: "Retain queue routing", owner: "Client", objectiveId}],
+      vendors: [{name: "Queue platform", purpose: "Route approved work", owner: "Client", reviewDate: "2025-11-30",
+        objectiveId, spendCents: 2000, sourceReference: "private-vendor-reconciliation"}],
+      review: {objectives: [{id: objectiveId, title: "Queue ownership", owner: "Client", due: "2025-10-30",
+        status: "achieved", measurement: {version: 2, kpiId: "processing-time", workstreamId}, opportunity: {reference: backlog.reference, version: 2},
+        evidence: "private-outcome-source", clientOutcome: "Reviewed queue ownership outcome"}],
+        meetings: [{on: "2025-10-05", title: "October executive review", objectiveId, summary: "Review the queue evidence"}],
+        time: [time(60, "included"), time(30, "pending"), time(90, "approved-additional")],
+        obligations: [{title: "Review queue reports", owner: "Client", due: "2025-11-30", status: "open"}],
+        renewal: {reviewOn: "2025-12-05", noticeOn: "2025-11-25", status: "review", summary: "Review progress and decide on renewal"}}};
     await save("advisory", advisory);
+    await api.post(base + "/advisory/publish").set("x-fixture", "admin").send({expectedVersion: 1, period: advisory.period}).expect(422);
+    await api.post("/client/engagement-workspace/change/accept").set("x-fixture", "client")
+      .send({workspace: intake.id, reference: authorizedChange.reference, expectedVersion: 2, authorized: true}).expect(200);
     await publish("advisory", advisory.period);
+    const clientReview = (await api.get("/client/engagement-workspace").set("x-fixture", "client").expect(200)).body.records
+      .find((row: {kind: string}) => row.kind === "advisory");
+    assert.deepEqual(clientReview.utilization, {allocatedHours: 2, includedHours: 1, pendingHours: .5, approvedAdditionalHours: 1.5});
+    assert.equal(clientReview.strategicReview.objectives[0].clientOutcome, "Reviewed queue ownership outcome");
+    assert.doesNotMatch(JSON.stringify(clientReview), /private-advisory|private-outcome|private-vendor/);
 
     const installment = await prisma.quoteInstallment.create({data: {clientId, proposalId: proposal.id,
       stage: 0, amountCents: 100000, liveMode: true, authorizedAt: approvedAt}});
@@ -581,6 +621,7 @@ test("P3 publishes and reopens the original normalized KPI, reconciled cash and 
     assert.equal(october.delivery[0].done, true);
     assert.equal(october.roadmap.version, 2);
     assert.equal(october.roadmap.entries[0].status, "planned");
+    assert.equal(october.roadmap.strategicReview.objectives[0].clientOutcome, "Reviewed queue ownership outcome");
     const observation = october.observations[0];
     assert.deepEqual([observation.version, observation.baseline, observation.target, observation.observed,
       observation.baselineVariance, observation.targetVariance, observation.forecastVariance], [2, 8, 5, 6, -2, 1, 0]);
@@ -656,6 +697,7 @@ test("P3 publishes and reopens the original normalized KPI, reconciled cash and 
     assert.equal(print.text.match(/<section>/g)?.length, 9);
     assert.match(print.text, /Route a synthetic request · Complete/);
     assert.match(print.text, /Advisory revision 2/);
+    assert.match(print.text, /Reviewed queue ownership outcome/);
     assert.match(print.text, /expenses partial/);
     assert.doesNotMatch(print.text, /October amended|private-|4321/);
     const adminPrint = await api.get(base + "/value/" + report.period + "/2/print").set("x-fixture", "admin").expect(200);
@@ -699,6 +741,121 @@ test("P3 publishes and reopens the original normalized KPI, reconciled cash and 
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
     }
+    await prisma.$disconnect();
+  }
+});
+
+test("P4 Guided and DIFY playbooks cover the twelve service-specific implementation paths", () => {
+  const owners = new Set<string>();
+  for (const service of transformationServices) {
+    const option = managedPlaybookOptions.find(row => row.serviceId === service.id)!;
+    assert.ok(option, service.id);
+    for (const mode of ["guided", "dfy"] as const) {
+      const guide = managedPlaybook(service.id, {mode, specification: {id: option.id, version: 1}, reviews: []});
+      assert.equal(guide?.stages.length, 8);
+      assert.ok(guide?.stages.every(stage => stage.guidance.length > 0 && stage.guidance.every(Boolean)));
+      assert.ok(guide?.stages.find(row => row.id === "kickoff")?.guidance.includes(service.kickoff));
+      owners.add(guide!.stages[0]!.owner);
+    }
+  }
+  assert.deepEqual([...owners], ["Client operator with ATG guidance", "ATG operator with client approval"]);
+});
+
+test("P4 managed activation requires published acceptance, reviews telemetry privately and flags revoked access", {
+  skip: !process.env.ATG_INTEGRATION_DATABASE_URL,
+}, async () => {
+  process.env.DATABASE_URL = process.env.ATG_INTEGRATION_DATABASE_URL;
+  const [owner, other] = await Promise.all([0, 1].map(index => prisma.user.create({
+    data: {email: randomUUID() + index + "@example.invalid", client: {create: {}}}, include: {client: true},
+  })));
+  const clientId = owner!.client!.id;
+  const admin = "/admin/clients/" + clientId + "/operations";
+  const client = "/client/operations";
+  const auth: RequestHandler = (req, _res, next) => {
+    const mode = req.get("x-fixture");
+    const user = mode === "other" ? other! : owner!;
+    if (mode) (req as AuthedRequest).atgUser = {id: user.id, clientId: user.client!.id, role: mode === "admin" ? "ADMIN" : "CLIENT",
+      isImpersonating: false} as AuthedRequest["atgUser"];
+    next();
+  };
+  const api = request(express().use(express.json(), createOperationsRouter(auth), createAdminRouter(auth)));
+  try {
+    await prisma.businessContextVersion.create({data: {clientId, version: 1, content: JSON.stringify(cleared(clientId)), actorUserId: owner!.id}});
+    const manualPath = "/admin/clients/" + clientId + "/workflows";
+    const manual = {name: "Draft output group", description: "Prepared for client review", area: "sales"};
+    await api.post(manualPath).set("x-fixture", "admin").send({...manual, status: "live"}).expect(409);
+    const draftGroup = (await api.post(manualPath).set("x-fixture", "admin").send({...manual, status: "designing"}).expect(201)).body;
+    await api.patch("/admin/workflows/" + draftGroup.id).set("x-fixture", "admin").send({status: "live"}).expect(409);
+    await api.post(admin).set("x-fixture", "admin").send({}).expect(201);
+    const plan = buildOperatingPlan(null);
+    const initial = plan.workflows[0]!;
+    const workflow = {...initial, serviceId: "workflow-engineering", realm: "business", status: "tested",
+      authorization: {contextVersion: 1, scope: "Test the synthetic request queue", reference: "private-original-authorization", approvedOn: "2025-10-01"},
+      checkedAt: "2025-10-06", evidence: "private-operating-logs", platform: "Synthetic account", lastSuccessAt: "2025-10-06",
+      clientStatusNote: "Queue smoke test reviewed",
+      playbook: {mode: "guided", specification: {id: "route-service-estimates", version: 1},
+        reviews: ["kickoff", "access", "testing"].map(stage => ({stage, reviewedOn: "2025-10-06", evidence: "private-stage-evidence"}))}};
+    const save = (version: number, workflow: object) => api.put(admin).set("x-fixture", "admin")
+      .send({version, internalNotes: "private-plan-notes", content: {...plan, workflows: [workflow as typeof initial]}});
+    const publish = (version: number) => api.post(admin + "/publish").set("x-fixture", "admin").send({version});
+    const accept = (version: number) => api.post(client + "/accept").set("x-fixture", "client").send({version, confirmed: true});
+    const read = (mode = "client") => api.get(client).set("x-fixture", mode).expect(200);
+    await save(1, {...workflow, playbook: undefined}).expect(409);
+    await save(1, workflow).expect(200);
+    await publish(2).expect(200);
+    const asLive = {...workflow, status: "live", playbook: {...workflow.playbook,
+      reviews: [...workflow.playbook.reviews, ...["acceptance", "training", "handoff", "support"]
+        .map(stage => ({stage, reviewedOn: "2025-10-06", evidence: "private-stage-evidence"}))]}};
+    await save(2, asLive).expect(409);
+    await accept(2).expect(200);
+    await save(2, asLive).expect(200);
+    await publish(3).expect(200);
+    await save(3, {...asLive, id: "renamed-id", serviceId: "digital-transformation", realm: "personal"}).expect(409);
+    await save(3, {...asLive, playbook: undefined}).expect(409);
+    const visible = (await read()).body;
+    assert.equal(visible.playbooks[0].guide.mode, "guided");
+    assert.equal(visible.playbooks[0].guide.stages.length, 8);
+    assert.deepEqual(visible.governanceHolds, []);
+    assert.doesNotMatch(JSON.stringify(visible), /private-original|private-stage|private-plan|private-operating/);
+
+    const path = admin + "/workflows/" + initial.id + "/reviews";
+    const record = (expectedVersion: number, review: object) => api.post(path).set("x-fixture", "admin").send({expectedVersion, review});
+    const event = {kind: "telemetry", occurredAt: "2025-10-06T12:00:00Z", status: "failed", sourceSystem: "Queue",
+      sourceRecord: "queue-private-event", costCents: 250, evidence: "private-failure-trace", clientSummary: "Queue retry needs review"};
+    await record(0, event).expect(201);
+    await record(1, {...event, sourceRecord: "QUEUE-PRIVATE-EVENT"}).expect(409);
+    await record(1, {kind: "proposed", incidentVersion: 1, action: "Review retry configuration",
+      evidence: "private-investigation", clientSummary: "Retry settings reviewed"}).expect(201);
+    await record(2, {kind: "approved", proposalVersion: 2, authorization: "private-approval-reference", clientSummary: "Client approved retry changes"}).expect(201);
+    const verified = {kind: "verified", approvalVersion: 3, evidence: "private-verified-receipt", clientSummary: "Retry check passed"};
+    await record(3, verified).expect(201);
+    const observations = (await read()).body.managedReviews;
+    assert.equal(observations[0].clientSummary, "Retry check passed");
+    assert.doesNotMatch(JSON.stringify(observations), /private-|costCents|sourceSystem|authorization/);
+
+    await prisma.businessContextVersion.create({data: {clientId, version: 2, actorUserId: owner!.id,
+      content: JSON.stringify({...cleared(clientId), version: 2, accessReview: "blocked"})}});
+    assert.deepEqual((await read()).body.governanceHolds, [{workflowId: initial.id}]);
+    assert.match((await api.get(admin).set("x-fixture", "admin").expect(200)).body.governanceHolds[0].reasons.join(" "), /access review blocked/);
+    await accept(3).expect(409);
+    await api.get(client + "/download").query({workflow: initial.id}).set("x-fixture", "client").expect(409);
+    await publish(3).expect(409);
+    assert.equal((await read("other")).body.plan, null);
+    assert.deepEqual((await read("other")).body.managedReviews, []);
+
+    await save(3, {...asLive, status: "offboarded", playbook: {...asLive.playbook,
+      reviews: [...asLive.playbook.reviews, {stage: "offboarding", reviewedOn: "2025-10-10", evidence: "private-offboarding-review"}]},
+      offboarding: {reviewedOn: "2025-10-10", exportReference: "private-export", accountOwner: "Client operator",
+        revocationEvidence: "private-provider-approval", retentionDecision: "Private recorded retention choice",
+        clientSummary: "Account transfer and access review complete"}}).expect(200);
+    await publish(4).expect(200);
+    const retired = (await read()).body;
+    assert.deepEqual(retired.governanceHolds, []);
+    assert.equal(JSON.parse(retired.plan.publishedContent).workflows[0].status, "offboarded");
+    assert.doesNotMatch(JSON.stringify(retired), /private-export|private-provider|private-offboarding/);
+  } finally {
+    await prisma.client.deleteMany({where: {id: {in: [clientId, other!.client!.id]}}});
+    await prisma.user.deleteMany({where: {id: {in: [owner!.id, other!.id]}}});
     await prisma.$disconnect();
   }
 });

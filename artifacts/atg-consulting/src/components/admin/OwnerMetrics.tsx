@@ -4,6 +4,10 @@ import { usd } from "@/lib/engagementWorkspace";
 import { card, formGrid, NumericField } from "./EngagementFields";
 
 type Metrics = {
+  advisoryPortfolio?: {clientId: string; workspace: string; company: string | null; title: string; version: number; period: string;
+    utilization: {allocatedHours: number; includedHours: number; pendingHours: number | null; approvedAdditionalHours: number | null};
+    outcomes: number | null; atRisk: number | null; renewal: {reviewOn: string; status: string} | null}[];
+  completeAdvisoryCoverage?: boolean;
   asOf: string; completeProposalCoverage: boolean; pipeline: Record<string, number>;
   funnel: {completedIntakes: number; completedFitCalls: number; upcomingConsultations: number; heldConsultations: number; suppressedIdentities: number};
   proposals: {draft: number; approvedAwaitingAcceptance: number; accepted: number; indicativeDraftCents: number; offeredCents: number; contractedCents: number};
@@ -62,6 +66,19 @@ export default function OwnerMetrics() {
         <summary className="cursor-pointer font-semibold">Prospect stages</summary>
         {Object.keys(metrics.pipeline).length ? <dl className="grid gap-2 sm:grid-cols-3">{Object.entries(metrics.pipeline).map(([stage, count]) =>
           <div key={stage}><dt>{stage.replaceAll("_", " ").toLowerCase()}</dt><dd>{count}</dd></div>)}</dl> : <p>No prospect records yet.</p>}
+      </details>
+      <details className="space-y-3">
+        <summary className="cursor-pointer font-semibold">Fractional leadership portfolio</summary>
+        {metrics.completeAdvisoryCoverage === false && <p className="text-sm">Showing the 100 most recent published engagement reviews.</p>}
+        {!metrics.advisoryPortfolio?.length && <p className="text-sm">No published advisory reviews are recorded.</p>}
+        <ul className="space-y-3">{(metrics.advisoryPortfolio ?? []).map(row => <li key={row.clientId + row.workspace} className="text-sm">
+          <a className="font-semibold underline" href={"/admin/clients/" + encodeURIComponent(row.clientId) + "/engagement"}>{row.company ?? row.title}</a>
+          <p>{row.period} · Revision {row.version} · {row.utilization.includedHours}/{row.utilization.allocatedHours} included hours used
+            {row.utilization.pendingHours != null && " · " + row.utilization.pendingHours + " pending"}
+            {row.utilization.approvedAdditionalHours != null && " · " + row.utilization.approvedAdditionalHours + " approved additional"}</p>
+          {row.outcomes != null && <p>{row.outcomes} reviewed objectives · {row.atRisk ?? 0} at risk</p>}
+          {row.renewal && <p>{row.renewal.status} · Renewal review {row.renewal.reviewOn}</p>}
+        </li>)}</ul>
       </details>
       <section className={card}>
         <h3 className="font-semibold">Monthly founder capacity scenario</h3>

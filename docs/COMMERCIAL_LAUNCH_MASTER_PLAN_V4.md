@@ -11,8 +11,8 @@ P1 passed on `cbafbf3`. [P1 checkpoint](qa/checkpoints/P1.md). The [P2 checkpoin
 | P0 | Conflict reconciliation and baseline | PRODUCT_GATE_PASSED at 51091b8. Linux and CI each passed 285 API tests and both responsive suites. [Evidence](qa/checkpoints/P0.md) |
 | P1 | Catalog and specifications | PRODUCT_GATE_PASSED at cbafbf3 |
 | P2 | Commercial and delivery identity | PRODUCT_GATE_PASSED at 91de9f6 |
-| P3 | Value realization and SLA | LOCALLY_VERIFIED at `1e22c77`, pending qualifying CI. Frozen accepted KPIs, cash and SLA cutoffs, explicit coverage, and private delivery contribution are recorded in the [P3 checkpoint](qa/checkpoints/P3.md). |
-| P4 | Managed delivery and fractional leadership | OPEN |
+| P3 | Value realization and SLA | PRODUCT_GATE_PASSED at `1e22c77`. Frozen accepted KPIs, cash and SLA cutoffs, explicit coverage, and private delivery contribution are recorded in the [P3 checkpoint](qa/checkpoints/P3.md). |
+| P4 | Managed delivery and fractional leadership | IN_PROGRESS. Start at operating guide activation and context revocation. |
 | P5 | Founder operations | OPEN |
 | P6 | CRM, acquisition and SEO/AEO | OPEN |
 | P7 | Marketing, education and complete UI | OPEN |

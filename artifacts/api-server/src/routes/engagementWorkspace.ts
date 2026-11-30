@@ -1,3 +1,4 @@
+import { advisoryUtilization, clientAdvisoryReview } from "../lib/advisoryReview";
 import {actualDeliveryCosts, workspaceFees} from "../lib/feeReconciliation";
 import { acceptedDelivery } from "../lib/acceptedDelivery";
 import {reviewObservation} from "../lib/observationReview";
@@ -96,6 +97,10 @@ function record(row: {kind: string; version: number; status: string; period: str
     return {...result, calculation, forecastOrdered: calculation ? forecastInputsAreOrdered(calculation) : null,
       definitions: kpiRegistry.filter(item => plan.metrics.some(metric => metric.kpiId === item.id))};
   }
+  if (kind === "advisory") {
+    const input = AdvisoryInput.parse(content);
+    return {...result, utilization: advisoryUtilization(input.review, input.includedHours, input.hoursUsed)};
+  }
   if (kind === "estimate") return {...result, calculation: priceEngagement(SavedEstimate.parse(content).input)};
   if (kind === "value") return {...result, calculation: summarizeValue(ValueReportInput.parse(content))};
   if (kind === "seo") return {...result, findings: summarizeSeo(SeoEvidenceInput.parse(content))};
@@ -116,6 +121,12 @@ function clientRecord(row: Parameters<typeof record>[0]) {
       actualCostEvidence: clientEvidence(report.actualCostEvidence),
       sections: report.sections && {...report.sections, capacityEvidence: clientEvidence(report.sections.capacityEvidence)},
     }};
+  }
+  if (row.kind === "advisory") {
+    const input = AdvisoryInput.parse(base.content);
+    return {...base, content: {...input, review: undefined,
+      vendors: input.vendors.map(({sourceReference: _private, ...vendor}) => vendor)},
+      strategicReview: input.review ? clientAdvisoryReview(input.review) : null};
   }
   if (row.kind === "measurement") {
     const plan = MeasurementPlan.parse(base.content);
@@ -479,6 +490,32 @@ export function createEngagementWorkspaceRouter(
           if (new Set(proposedRefs).size !== proposedRefs.length || proposedRefs.some(ref => historicalRefs.has(ref))) return "duplicate-financial";
         }
       }
+      if (kind.data === "advisory") {
+        const current = AdvisoryInput.parse(JSON.parse(latest.content));
+        if (current.review) {
+          const {plans} = await measurementSources(db, scope);
+          const plan = plans.filter(row => row.effectiveMonth <= current.period).at(-1);
+          for (const objective of current.review.objectives) {
+            if (objective.opportunity && !await db.engagementRevision.findFirst({
+              where: {...scope, kind: "opportunity", period: objective.opportunity.reference,
+                version: objective.opportunity.version, status: "reviewed"}, select: {version: true},
+            })) return "advisory-source";
+            const link = objective.measurement;
+            if (link && (!plan || plan.version !== link.version || !plan.plan.metrics.some(metric =>
+              metric.kpiId === link.kpiId && metric.estimateWorkstream?.id === link.workstreamId))) return "advisory-source";
+          }
+          const history = await db.engagementRevision.findMany({where: {...scope, kind: "advisory", status: "published", period: {not: current.period}},
+            distinct: ["period"], orderBy: {version: "desc"}});
+          const hours = [...history.map(row => AdvisoryInput.parse(JSON.parse(row.content))), current]
+            .flatMap(row => row.review?.time ?? []).filter(row => row.status === "approved-additional");
+          for (const reference of new Set(hours.map(row => row.changeReference!))) {
+            const change = await db.engagementRevision.findFirst({where: {...scope, kind: "change", period: reference, status: "accepted"},
+              orderBy: {version: "desc"}});
+            const used = hours.filter(row => row.changeReference === reference).reduce((sum, row) => sum + row.minutes, 0);
+            if (!change || used > ChangeOrderInput.parse(JSON.parse(change.content)).includedHours * 60) return "advisory-hours";
+          }
+        }
+      }
       if (kind.data === "value") {
         const report = ValueReportInput.parse(JSON.parse(latest.content));
         const {plans} = await measurementSources(db, scope);
@@ -540,7 +577,10 @@ export function createEngagementWorkspaceRouter(
             baseline: readinessSource(readinessBaseline), current: readinessSource(readinessCurrent),
           } : null,
           incidents, slaCoverage: reviewedSlaCoverage(incidents), delivery: milestones, kpiCoverage: {compared: compared.length, atTarget, total: report.kpis.length},
-          roadmap: advisory && advisoryContent ? {version: advisory.version, entries: advisoryContent.roadmap} : null,
+          roadmap: advisory && advisoryContent ? {version: advisory.version, entries: advisoryContent.roadmap,
+            decisions: advisoryContent.decisions, strategicReview: advisoryContent.review ? clientAdvisoryReview(advisoryContent.review) : null,
+            utilization: advisoryUtilization(advisoryContent.review, advisoryContent.includedHours, advisoryContent.hoursUsed),
+          } : null,
           cash: reconciliation, finance: sumFinancialLedger(financialEntries, reconciliation.cashPeriods),
           sources: {finance: financialRows.map(row => ({reference: row.period,
             version: row.version, financialPeriod: FinancialEntry.parse(JSON.parse(row.content)).financialPeriod})), provider: providerSources,
@@ -583,6 +623,8 @@ export function createEngagementWorkspaceRouter(
     if (outcome === "duplicate-financial") { reply(res, 409, "This financial evidence is already counted in the engagement. Revise the original record."); return; }
     if (outcome === "measurement-amendment") { reply(res, 409, "Use the current accepted measurement revision and record the written authorization and effective reporting month."); return; }
     if (outcome === "collection-coverage") { reply(res, 422, "Resolve undated refunds or conflicting receipts before recording complete collections coverage."); return; }
+    if (outcome === "advisory-source") { reply(res, 422, "Use matching reviewed opportunities and accepted measurement sources for this advisory objective."); return; }
+    if (outcome === "advisory-hours") { reply(res, 422, "Record written acceptance before applying additional hours within a change order's allocation."); return; }
     if (outcome === "evidence") { reply(res, 422, "Record evidence for at least one readiness dimension before publication."); return; }
     if (outcome === "proposal") {reply(res, 409, "Link an accepted proposal before publishing a change order."); return;}
     if (outcome === "conflict") { reply(res, 409, "A current saved draft is required. Reload before publishing."); return; }

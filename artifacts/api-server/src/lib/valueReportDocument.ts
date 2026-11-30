@@ -12,7 +12,11 @@ export type ReviewedReportEvidence = {
   cash?: ReturnType<typeof import("./feeReconciliation").reconcileFees>;
   delivery?: {sequence: number; title: string; deliverable: string; stage: string | null; dueOn: string | null; done: boolean; workstreamId?: string}[];
   kpiCoverage?: {compared: number; atTarget: number; total: number};
-  roadmap?: {version: number; entries: ValueRoadmap} | null;
+  roadmap?: {version: number; entries: ValueRoadmap;
+    decisions?: import("./engagementWorkspace").AdvisoryInput["decisions"];
+    strategicReview?: ReturnType<typeof import("./advisoryReview").clientAdvisoryReview> | null;
+    utilization?: ReturnType<typeof import("./advisoryReview").advisoryUtilization>;
+  } | null;
   readiness?: {baseline: ReportReadiness; current: ReportReadiness} | null;
   forecastOrdered?: boolean | null;
   forecasts?: ReturnType<typeof import("./engagementMeasurement").forecast> | null;
@@ -82,7 +86,12 @@ export function renderValueReport(report: ValueReportInput, revision: number, re
   const delivery = reviewed?.delivery?.map(item => item.title + " · " + item.deliverable + " · " +
     (item.done ? "Complete" : "Open") + (item.stage ? " · " + item.stage : "")).join("\n");
   const roadmap = reviewed?.roadmap;
-  const roadmapText = roadmap?.entries.map(item => item.item + " · " + item.status + " · " + item.owner + " · " + item.due).join("\n");
+  const roadmapText = roadmap ? [
+    ...roadmap.entries.map(item => item.item + " · " + item.status + " · " + item.owner + " · " + item.due),
+    ...(roadmap.decisions ?? []).map(item => item.date + " · " + item.decision + " · " + item.owner),
+    ...(roadmap.strategicReview?.objectives ?? []).map(item => item.title + " · " + item.status + " · " + item.clientOutcome),
+    ...(roadmap.strategicReview?.obligations ?? []).map(item => item.title + " · " + item.due + " · " + item.status),
+  ].join("\n") : "";
   const coverageKpi = reviewed?.kpiCoverage;
   const forecasts = reviewed?.forecasts ? [
     ...Object.entries(reviewed.forecasts).map(([name, result]) => name + " forecast: " +

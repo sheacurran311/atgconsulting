@@ -1,3 +1,4 @@
+import { StrategicAdvisoryEditor, type AdvisoryMeasurement, type AdvisoryOpportunity } from "./StrategicAdvisoryEditor";
 import type { AdvisoryInput, ChangeOrderInput, SlaInput, ValueReportInput } from "@/lib/engagementWorkspace";
 import { card, choices, formGrid, NumericField, SelectField, TextField } from "./EngagementFields";
 
@@ -57,15 +58,17 @@ export const defaultAdvisory: AdvisoryInput = {
 const advisoryText = [["title", "Advisory engagement"], ["objectives", "Objectives"], ["meetingCadence", "Meeting cadence"],
   ["decisionOwner", "Decision owner"], ["scope", "Advisory scope"], ["exclusions", "Implementation and other exclusions"]] as const;
 
-export function AdvisoryEditor({value, onChange}: {value: AdvisoryInput; onChange: (value: AdvisoryInput) => void}) {
+export function AdvisoryEditor({value, onChange, measurement, opportunities}: {value: AdvisoryInput; onChange: (value: AdvisoryInput) => void; measurement?: AdvisoryMeasurement | null; opportunities: AdvisoryOpportunity[]}) {
   const set = <K extends keyof AdvisoryInput>(key: K, next: AdvisoryInput[K]) => onChange({...value, [key]: next});
+  const objectives = [{value: "", label: "No linked objective"}, ...(value.review?.objectives ?? []).map(row => ({value: row.id, label: row.title}))];
   return <div className={card}>
     <div className={formGrid}>
       {advisoryText.map(([key, label]) => <TextField key={key} label={label} value={value[key]} onChange={next => set(key, next)} />)}
       <TextField label="Next review" type="date" value={value.nextReview} onChange={next => set("nextReview", next)} />
       <NumericField label="Included advisory hours" value={value.includedHours} onChange={next => set("includedHours", next ?? 0)} />
-      <NumericField label="Advisory hours used" value={value.hoursUsed} onChange={next => set("hoursUsed", next ?? 0)} />
+      {!value.review && <NumericField label="Advisory hours used" value={value.hoursUsed} onChange={next => set("hoursUsed", next ?? 0)} />}
     </div>
+    <StrategicAdvisoryEditor value={value.review} change={review => set("review", review)} measurement={measurement} opportunities={opportunities}/>
     <AdvisoryRows title="Roadmap" add={() => set("roadmap", [...value.roadmap, {item: "", owner: "", due: "", status: "planned"}])} count={value.roadmap.length}>
       {value.roadmap.map((entry, index) => {
         const change = (next: typeof entry) => set("roadmap", value.roadmap.map((row, i) => i === index ? next : row));
@@ -85,6 +88,8 @@ export function AdvisoryEditor({value, onChange}: {value: AdvisoryInput; onChang
           <TextField label="Decision" value={entry.decision} onChange={decision => change({...entry, decision})} />
           <TextField label="Decision owner" value={entry.owner} onChange={owner => change({...entry, owner})} />
           <TextField label="Decision date" type="date" value={entry.date} onChange={date => change({...entry, date})} />
+          {value.review && <SelectField label="Decision objective" value={entry.objectiveId ?? ""} choices={objectives}
+            onChange={objectiveId => change({...entry, objectiveId: objectiveId || undefined})}/>}
           <Remove label="decision" index={index} remove={() => set("decisions", value.decisions.filter((_, i) => i !== index))} />
         </div>;
       })}
@@ -97,6 +102,13 @@ export function AdvisoryEditor({value, onChange}: {value: AdvisoryInput; onChang
           <TextField label="Authorized purpose" value={entry.purpose} onChange={purpose => change({...entry, purpose})} />
           <TextField label="Vendor owner" value={entry.owner} onChange={owner => change({...entry, owner})} />
           <TextField label="Vendor review date" type="date" value={entry.reviewDate} onChange={reviewDate => change({...entry, reviewDate})} />
+          {value.review && <>
+            <SelectField label="Vendor objective" value={entry.objectiveId ?? ""} choices={objectives}
+              onChange={objectiveId => change({...entry, objectiveId: objectiveId || undefined})}/>
+            <NumericField label="Client vendor spend (USD)" currency value={entry.spendCents ?? null} onChange={spendCents => change({...entry, spendCents})}/>
+            <TextField label="Private vendor spend evidence" value={entry.sourceReference ?? ""} onChange={sourceReference =>
+              change({...entry, sourceReference: sourceReference || undefined})}/>
+          </>}
           <Remove label="vendor" index={index} remove={() => set("vendors", value.vendors.filter((_, i) => i !== index))} />
         </div>;
       })}

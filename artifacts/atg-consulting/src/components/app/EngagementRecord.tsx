@@ -293,24 +293,37 @@ export function EngagementRecord({record}: {record: Exclude<WorkspaceRecord, {ki
         </dl>)}</div>
     </article></PrintableAgreement>;
   }
-  const {content} = record;
+  const {content, utilization, strategicReview} = record;
   return <article className="space-y-4 break-words">
     <h3 className="font-bold">{content.title} · {content.period}</h3>
     <dl className="grid gap-3 text-sm sm:grid-cols-2">
       <Fact label="Objectives">{content.objectives}</Fact>
       <Fact label="Decision owner">{content.decisionOwner}</Fact>
       <Fact label="Meeting cadence and next review">{content.meetingCadence} · {content.nextReview}</Fact>
-      <Fact label="Advisory hours">{content.hoursUsed} used · {content.includedHours} included</Fact>
+      <Fact label="Advisory hours">{utilization?.includedHours ?? content.hoursUsed} used · {content.includedHours} allocated
+        {utilization?.pendingHours != null && " · " + utilization.pendingHours + " pending"}
+        {utilization?.approvedAdditionalHours != null && " · " + utilization.approvedAdditionalHours + " approved additional"}</Fact>
       <Fact label="Scope">{content.scope}</Fact>
       <Fact label="Exclusions">{content.exclusions}</Fact>
     </dl>
+    {strategicReview && <section className="space-y-3 text-sm">
+      <h4 className="font-bold">Executive scorecard</h4>
+      {strategicReview.objectives.map(item => <dl key={item.id} className="rounded border border-canvas-border p-2">
+        <Fact label={item.title}>{item.status} · {item.owner} · Due {item.due}
+          {item.clientOutcome && <p>{item.clientOutcome}</p>}
+          {item.measurement && <p>{item.measurement.kpiId} · Measurement v{item.measurement.version}</p>}</Fact>
+      </dl>)}
+      {strategicReview.meetings.map((item, index) => <p key={index}>{item.on} · {item.title} · {item.summary}</p>)}
+      {strategicReview.obligations.map((item, index) => <p key={index}>{item.title} · {item.owner} · {item.due} · {item.status}</p>)}
+      {strategicReview.renewal && <p>Renewal or handoff · {strategicReview.renewal.status} · Review {strategicReview.renewal.reviewOn} · {strategicReview.renewal.summary}</p>}
+    </section>}
     <div className="grid gap-3 text-sm sm:grid-cols-2">
       <section><h4 className="font-bold">Roadmap</h4><ul className="space-y-1">{content.roadmap.map((item, index) =>
         <li key={index}>{item.item} · {item.owner} · {item.due} · {item.status}</li>)}</ul></section>
       <section><h4 className="font-bold">Decision log</h4><ul className="space-y-1">{content.decisions.map((item, index) =>
         <li key={index}>{item.date} · {item.owner} · {item.decision}</li>)}</ul></section>
       <section><h4 className="font-bold">Vendor inventory</h4><ul className="space-y-1">{content.vendors.map((item, index) =>
-        <li key={index}>{item.name} · {item.purpose} · {item.owner} · Review {item.reviewDate}</li>)}</ul></section>
+        <li key={index}>{item.name} · {item.purpose} · {item.owner} · Review {item.reviewDate}{item.spendCents != null && " · " + usd(item.spendCents)}</li>)}</ul></section>
     </div>
   </article>;
 }

@@ -1,3 +1,5 @@
+import { buildOperatingPlan, publishedOperatingPlan } from "../../artifacts/api-server/src/lib/operatingPlan.ts";
+import { managedPlaybook } from "../../artifacts/api-server/src/lib/managedPlaybook.ts";
 import { workflowSpecifications } from "../../artifacts/api-server/src/lib/workflowSpecifications.ts";
 import { kpiRegistry, readinessLevels, readinessRubric } from "../../artifacts/api-server/src/lib/engagementMeasurement.ts";
 import { transformationServices } from "../../artifacts/api-server/src/lib/transformationServices.ts";
@@ -28,9 +30,11 @@ const bundle = await build({
       import {Router, Route, Switch} from "wouter";
       import Clients from "./src/pages/admin/clients";
       import Reports from "./src/pages/app/reports";
+      import OperatingGuide from "./src/components/app/OperatingGuide";
       import Demo from "./src/components/sections/WorkflowDemonstration";
       createRoot(document.getElementById("root")).render(<Router><Switch>
         <Route path="/admin/clients/:id/:tab?" component={Clients}/>
+        <Route path="/app/operations" component={OperatingGuide}/>
         <Route path="/app/reports" component={Reports}/>
         <Route path="/demo" component={Demo}/>
       </Switch></Router>);
@@ -82,6 +86,19 @@ const evidenceDir = process.env.ATG_REPORT_EVIDENCE;
 if (evidenceDir) await mkdir(evidenceDir, {recursive: true});
 const clientReport = "/api/client/engagement-workspace/intake-a/value/" + reportMonth;
 const adminReport = base + "/intake-a/value";
+const managedOnly = process.argv.includes("--managed-workflow");
+const guidance = {mode: "guided", specification: {id: "route-service-estimates", version: 1},
+  reviews: [{stage: "testing", reviewedOn: "2025-10-06", evidence: "private-managed-stage"}]};
+const guided = managedPlaybook("workflow-engineering", guidance);
+const dfy = managedPlaybook("workflow-engineering", {...guidance, mode: "dfy"});
+const baseGuide = buildOperatingPlan(null);
+const workflowId = baseGuide.workflows[0].id;
+const operatingGuide = {...baseGuide, workflows: [{...baseGuide.workflows[0], serviceId: "workflow-engineering",
+  name: "Estimate queue", status: "tested", evidence: "private-managed-workflow", checkedAt: "2025-10-06", playbook: guidance}]};
+const adminOps = "/api/admin/clients/client-a/operations";
+const operatingRecord = {id: "fixture-guide", version: 2, publishedVersion: 2, publishedAt: "2025-10-06T16:00:00Z",
+  acceptedVersion: null, content: JSON.stringify(operatingGuide), publishedContent: JSON.stringify(publishedOperatingPlan(operatingGuide)),
+  internalNotes: "private-managed-note", events: []};
 const browser = await chromium.launch({headless: true, ...(process.env.ATG_CHROMIUM_EXECUTABLE
   ? {executablePath: process.env.ATG_CHROMIUM_EXECUTABLE, args: ["--no-sandbox", "--disable-dev-shm-usage"]}
   : process.platform === "win32" ? {channel: "msedge"} : {})});
@@ -103,6 +120,18 @@ try {
       if (url.pathname === "/api/account" || url.pathname === "/api/client/me") return json({...account, role: clientView ? "CLIENT" : "ADMIN", isAdmin: !clientView});
       if (url.pathname === "/api/admin/clients/client-a") return json(client);
       if (url.pathname === "/api/admin/clients/client-a/prep") return json({});
+      if (url.pathname === adminOps + "/playbooks") return json({playbooks: [{id: "route-service-estimates",
+        serviceId: "workflow-engineering", title: guided.title, guided, dfy}]});
+      if (url.pathname === adminOps) return json({plan: operatingRecord, governanceHolds: [], managedReviews: [{
+        workflowId, version: 1, reviewedOn: "2025-10-06T16:30:00Z", content: {kind: "telemetry", occurredAt: "2025-10-06T16:00:00Z",
+          status: "failed", sourceSystem: "Fixture queue", sourceRecord: "private-managed-record", costCents: 250, evidence: "private-managed-proof",
+          clientSummary: "A queue retry needs review"},
+      }]});
+      if (url.pathname === "/api/client/operations") return json({
+        plan: {...operatingRecord, content: undefined, internalNotes: undefined},
+        governanceHolds: [{workflowId}], playbooks: [{workflowId, guide: guided}],
+        managedReviews: [{workflowId, version: 1, reviewedOn: "2025-10-06T16:30:00Z", status: "failed", clientSummary: "A queue retry needs review"}],
+      });
       if (url.pathname === base) return json({workflowSpecifications, intakes: [{id: "intake-a", status: "reviewed", createdAt: "2026-11-20T15:00:00.000Z", engagementId: null}]});
       if ([base + "/unlinked", base + "/intake-a"].includes(url.pathname)) return json({records: [draft, readinessDraft, ...(url.pathname.endsWith("/intake-a") ? [revisedReport] : [])].filter(Boolean), source: null, measurement, contextVersion: 2,
         actualDelivery: url.pathname.endsWith("/intake-a") ? [{period: reportMonth, collectedCents: 100000, costCents: 25000,
@@ -194,6 +223,43 @@ try {
       await page.getByText("6 projected · 6 observed").scrollIntoViewIfNeeded();
       if (evidenceDir) await page.screenshot({path: path.join(evidenceDir, "client-original-report-" + viewport.width + ".png")});
     };
+    const viewManagedWorkflow = async () => {
+      await page.goto("https://fixture.example.invalid/admin/clients/client-a/operations");
+      const model = page.getByLabel("Implementation delivery model");
+      await model.selectOption("dfy");
+      const kickoff = page.locator("summary").filter({hasText: /^kickoff/});
+      await kickoff.click();
+      await kickoff.locator("..").getByText("ATG operator with client approval", {exact: true}).waitFor();
+      await page.getByText("Managed workflow health and remediation", {exact: true}).click();
+      await page.getByText(/Fixture queue · private-managed-record/).waitFor();
+      await noOverflow();
+      if (evidenceDir) await page.screenshot({path: path.join(evidenceDir, "operator-managed-" + viewport.width + ".png")});
+      await page.goto("https://fixture.example.invalid/admin/clients/client-a/engagement");
+      await page.getByRole("button", {name: "Fractional AI leadership", exact: true}).click();
+      await page.getByRole("button", {name: "Add a strategic review"}).click();
+      await page.getByRole("button", {name: "Add outcome objective"}).click();
+      await page.getByLabel("Objective title").fill("Queue governance");
+      await page.getByRole("button", {name: "Add reviewed time"}).click();
+      await page.getByLabel("Minutes worked").fill("60");
+      await noOverflow();
+      clientView = true;
+      await page.goto("https://fixture.example.invalid/app/operations");
+      await page.getByText("Authorization review required", {exact: true}).waitFor();
+      await page.getByRole("checkbox", {name: /I reviewed this guide/}).check();
+      assert.equal(await page.getByRole("button", {name: "Confirm reviewed version"}).isDisabled(), true);
+      await page.getByText("Managed workflow health and remediation", {exact: true}).click();
+      await page.getByText(/A queue retry needs review/).waitFor();
+      assert.equal(await page.getByText(/private-managed-/).count(), 0);
+      await noOverflow();
+      if (evidenceDir) await page.screenshot({path: path.join(evidenceDir, "client-managed-hold-" + viewport.width + ".png")});
+    };
+    if (managedOnly) {
+      await viewManagedWorkflow();
+      assert.deepEqual(errors, []);
+      console.log("Managed and advisory flows passed at " + viewport.width + "px");
+      await page.close();
+      continue;
+    }
     if (reportOnly) {
       await viewAdminHistory();
       clientView = true;
@@ -287,6 +353,8 @@ try {
     await page.getByText("CO-001 · Extra training · Accepted", {exact: true}).waitFor();
     await noOverflow();
     assert.equal(accepted, true);
+    clientView = false;
+    await viewManagedWorkflow();
     assert.deepEqual(errors, []);
     await page.goto("https://fixture.example.invalid/demo");
     await page.getByRole("button", {name: "After", exact: true}).click();
@@ -300,6 +368,6 @@ try {
     });
     await page.close();
   }
-  console.log(reportOnly ? "PASS: admin and client published report history at 390px, 768px and 1440px. All HTTP requests used fixtures." :
+  console.log(managedOnly ? "PASS: managed and advisory workflows at 390px, 768px and 1440px. All HTTP requests used fixtures." : reportOnly ? "PASS: admin and client published report history at 390px, 768px and 1440px. All HTTP requests used fixtures." :
   "PASS: admin readiness, opportunity, measurement, finance, pricing, SLA, ROI, advisory and SEO UI, and client report history, readiness and change-order acceptance and public demo interaction at 390px, 768px and 1440px. All HTTP requests used fixtures.");
 } finally {await browser.close();}

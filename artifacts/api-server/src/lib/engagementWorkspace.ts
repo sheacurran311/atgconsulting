@@ -1,3 +1,4 @@
+import { AdvisoryReview, advisoryUtilization } from "./advisoryReview";
 import { fitsService, specificationRef } from "./workflowRegistry";
 import { SlaCalendar, validTimezone } from "./slaClock";
 import { workflowEstimateCatalog, workflowEstimateCatalogVersion } from "./workflowEstimateCatalog";
@@ -200,12 +201,24 @@ export function summarizeValue(report: ValueReportInput) {
 }
 
 export const AdvisoryInput = z.object({
+  review: AdvisoryReview.optional(),
   title: name, objectives: text, meetingCadence: name, decisionOwner: name, scope: text, exclusions: text,
   includedHours: hours, hoursUsed: hours, period: reportPeriod, nextReview: date,
   roadmap: z.array(z.object({item: name, owner: name, due: date, status: z.enum(["planned", "in progress", "done", "blocked"])}).strict()).max(25),
-  decisions: z.array(z.object({date, decision: text, owner: name}).strict()).max(25),
-  vendors: z.array(z.object({name, purpose: name, owner: name, reviewDate: date}).strict()).max(25),
-}).strict();
+  decisions: z.array(z.object({date, decision: text, owner: name, objectiveId: z.string().uuid().optional()}).strict()).max(25),
+  vendors: z.array(z.object({name, purpose: name, owner: name, reviewDate: date,
+    objectiveId: z.string().uuid().optional(), spendCents: money.nullable().optional(), sourceReference: name.optional()}).strict()).max(25),
+}).strict().superRefine((item, ctx) => {
+  if (!item.review) return;
+  const issue = (message: string) => ctx.addIssue({code: "custom", message});
+  if ([...item.review.time, ...item.review.meetings].some(row => !row.on.startsWith(item.period))) issue("Use the reporting month for meetings and time entries.");
+  if (advisoryUtilization(item.review, item.includedHours, item.hoursUsed).includedHours > item.includedHours) {
+    issue("Log time beyond the included allocation as pending or approved additional time.");
+  }
+  const objectives = new Set(item.review.objectives.map(row => row.id));
+  if ([...item.decisions, ...item.vendors].some(row => row.objectiveId && !objectives.has(row.objectiveId))) issue("Select an objective from this review.");
+  if (item.vendors.some(row => row.spendCents != null && !row.sourceReference)) issue("Reviewed vendor spend requires source evidence.");
+});
 export type AdvisoryInput = z.infer<typeof AdvisoryInput>;
 
 export const IntakeSource = z.object({

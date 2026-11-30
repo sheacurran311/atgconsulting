@@ -30,7 +30,8 @@ export type WorkspaceRecord = {workspace: string; version: number; status: strin
   | {kind: "estimate"; content: SavedEstimate; calculation: ReturnType<typeof priceEngagement>}
   | {kind: "sla"; content: SlaInput; signedDocumentId?:string}
   | {kind: "change"; content: ChangeOrderInput}
-  | {kind: "advisory"; content: AdvisoryInput}
+  | {kind: "advisory"; content: AdvisoryInput; utilization?: ReturnType<typeof import("../../../api-server/src/lib/advisoryReview").advisoryUtilization>;
+    strategicReview?: ReturnType<typeof import("../../../api-server/src/lib/advisoryReview").clientAdvisoryReview> | null}
   | {kind: "seo"; content: SeoEvidenceInput; findings: ReturnType<typeof summarizeSeo>}
   | {kind: "value"; content: ValueReportInput; calculation: ReturnType<typeof summarizeValue>; reviewedEvidence?: ReportSnapshot | null}
 );
