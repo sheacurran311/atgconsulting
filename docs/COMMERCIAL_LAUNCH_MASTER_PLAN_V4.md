@@ -11,7 +11,7 @@ P1 passed on `cbafbf3`. [P1 checkpoint](qa/checkpoints/P1.md). The [P2 checkpoin
 | P0 | Conflict reconciliation and baseline | PRODUCT_GATE_PASSED at 51091b8. Linux and CI each passed 285 API tests and both responsive suites. [Evidence](qa/checkpoints/P0.md) |
 | P1 | Catalog and specifications | PRODUCT_GATE_PASSED at cbafbf3 |
 | P2 | Commercial and delivery identity | PRODUCT_GATE_PASSED at 91de9f6 |
-| P3 | Value realization and SLA | IN_PROGRESS |
+| P3 | Value realization and SLA | IN_PROGRESS at `f853348`. Frozen normalized observations, accepted plan amendments, provider cash and SLA cutoffs have focused evidence. Financial source coverage and remaining gate work are listed in the [P3 checkpoint](qa/checkpoints/P3.md). |
 | P4 | Managed delivery and fractional leadership | OPEN |
 | P5 | Founder operations | OPEN |
 | P6 | CRM, acquisition and SEO/AEO | OPEN |
