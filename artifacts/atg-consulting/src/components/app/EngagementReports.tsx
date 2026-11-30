@@ -1,3 +1,4 @@
+import { SlaPerformance } from "./SlaPerformance";
 import { EngagementFinanceSummary } from "./EngagementFinanceSummary";
 import { useEffect, useState } from "react";
 import type { ClientFinancialSummary, PublishedIncident, WorkspaceRecord } from "@/lib/engagementWorkspace";
@@ -30,14 +31,14 @@ export default function EngagementReports() {
   const [seriesKey,setSeriesKey]=useState("");
   const periods = [...new Set(records.map(item => item.period).filter(period => /^\d{4}-\d{2}$/.test(period)))].sort().reverse();
   const visibleRecords = reportPeriod ? records.filter(item => item.period === reportPeriod || !/^\d{4}-\d{2}$/.test(item.period)) : records;
-  const series=new Map<string,{label:string;points:{month:string;observed:number|null;target:number|null}[]}>();
+  const series=new Map<string,{label:string;points:{month:string;observed:number|null;target:number|null;version:number}[]}>();
   for(const record of records){
     if(record.kind!=="value")continue;
     for(const row of record.reviewedEvidence?.observations ?? []){
       if(!row)continue;
-      const key=JSON.stringify([record.workspace,row.workstreamId,row.kpiId]);
-      const group=series.get(key) ?? {label:row.label+" · "+row.kpiId,points:[]};
-      group.points.push({month:record.period,observed:row.observed,target:row.target});
+      const key=JSON.stringify([record.workspace,row.workstreamId,row.kpiId,row.basis ?? "reported"]);
+      const group=series.get(key) ?? {label:row.label+" · "+row.kpiId+(row.basis === "per-unit" ? " · Per unit" : ""),points:[]};
+      group.points.push({month:record.period,observed:row.observed,target:row.target,version:row.version});
       series.set(key,group);
     }
   }
@@ -72,7 +73,7 @@ export default function EngagementReports() {
         {[...series].map(([key,row])=><option key={key} value={key}>{row.label}</option>)}</select></label>
       {points.length===0 && <p>No reviewed observations through this month.</p>}
       {points.map(point=><div key={point.month} className="space-y-1 text-sm">
-        <p>{point.month} · Observed {point.observed ?? "Unavailable"} · Target {point.target ?? "Unavailable"}</p>
+        <p>{point.month} · Observed {point.observed ?? "Unavailable"} · Target {point.target ?? "Unavailable"} · Plan v{point.version}</p>
         {point.observed!==null && <div aria-hidden="true" className="relative h-2 rounded bg-canvas-2"><div className="absolute h-2 rounded bg-blue" style={{left:(Math.min(0,point.observed)-minimum)/(maximum-minimum)*100+"%",width:Math.abs(point.observed)/(maximum-minimum)*100+"%"}}/></div>}
       </div>)}
     </section>}
@@ -89,24 +90,7 @@ export default function EngagementReports() {
         </details>;
       })}
     </section>}
-    {incidents.length > 0 && <section className="space-y-3 rounded-xl border border-canvas-border bg-canvas-1 p-4">
-      <h3 className="font-semibold">Reviewed SLA performance</h3>
-      {incidents.map(item => <details key={item.workspace + item.reference} className="rounded-lg border border-canvas-border p-3 text-sm">
-        <summary className="cursor-pointer font-medium">{item.severity} · {item.reference} · {item.title}</summary>
-        <p>Reported {new Date(item.reportedAt).toLocaleString()} · Executed SLA revision {item.slaVersion}</p>
-        {item.timing ? <ul className="ml-5 list-disc">
-          <li>Initial response {item.timing.response === null ? "pending evidence" : item.timing.response.toFixed(1) + " covered min"} / {item.timing.responseMinutes} min target</li>
-          <li>Restoration {item.timing.restoration === null ? "pending evidence" : item.timing.restoration.toFixed(1) + " covered min"} / {item.timing.restorationMinutes} min target</li>
-          <li>Resolution {item.timing.resolution === null ? "pending evidence" : item.timing.resolution.toFixed(1) + " covered min"}</li>
-          <li>SLA time zone {item.timing.timezone}</li>
-          {item.timing.asOf && <li>Reviewed {new Date(item.timing.asOf).toLocaleString()} · Response {item.timing.responseStatus} · Restoration {item.timing.restorationStatus}</li>}
-          {item.timing.complete === false && <li>Elapsed coverage exceeds the supported ten-year window.</li>}
-        </ul> : <p>Covered-hours targets are unavailable for this agreement. The recorded timestamps are shown below.</p>}
-        <p>{[["Acknowledged", item.acknowledgedAt], ["Responded", item.respondedAt], ["Restored", item.restoredAt], ["Resolved", item.resolvedAt]]
-          .map(([label, time]) => label + " " + (time ? new Date(time).toLocaleString() : "pending evidence")).join(" · ")}</p>
-        {item.exceptions && <p>{item.exceptions}</p>}
-      </details>)}
-    </section>}
+    {incidents.length > 0 && <SlaPerformance incidents={incidents}/>}
     {finance.map((summary, index) => <section key={summary.workspace} className="rounded-xl border border-canvas-border bg-canvas-1 p-4">
       <h3 className="mb-2 font-semibold">Cumulative value realization{finance.length > 1 ? " · Engagement " + (index + 1) : ""}</h3>
       <EngagementFinanceSummary summary={summary} contracted={summary.contractedFeeCents} reconciliation={summary.reconciliation} />
@@ -130,16 +114,73 @@ export default function EngagementReports() {
         item.kind === "seo" ? "Search visibility report · " + item.period :
         item.kind === "change" ? item.content.reference + " · " + item.content.title + " · " + (item.status === "accepted" ? "Accepted" : "Review") :
         item.content.title + (item.kind === "sla" ? item.status === "executed" ? " · Executed SLA" : " · SLA review copy" : " · Advisory update")}</summary>
-      <EngagementRecord record={item} />
-      {item.kind === "value" && <a className="inline-block text-sm font-semibold underline"
-        href={"/api/client/engagement-workspace/" + encodeURIComponent(item.workspace) + "/value/" + item.period + "/" + item.version + "/print"}
-        target="_blank" rel="noopener noreferrer">Open print-ready report</a>}
+      {item.kind === "value" ? <PublishedValueReport item={item}/> : <EngagementRecord record={item} />}
       {item.kind === "change" && item.status === "published" && <AcceptChange item={item}
         onAccepted={next => setRecords(current => current.map(row => row === item ? next : row))} />}
     </details>)}
   </section>;
 }
 
+
+type ValueRecord = Extract<PublishedRecord, {kind: "value"}>;
+
+function PublishedValueReport({item}: {item: ValueRecord}) {
+  const [selected, setSelected] = useState(item);
+  const [revisions, setRevisions] = useState<number[]>([]);
+  const [before, setBefore] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const url = "/api/client/engagement-workspace/" + encodeURIComponent(item.workspace) + "/value/" + item.period;
+
+  async function loadHistory(cursor?: number) {
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch(url + (cursor ? "?before=" + cursor : ""), {cache: "no-store"});
+      if (!response.ok) throw new Error("Report history could not be loaded.");
+      const page: {revisions: number[]; nextBefore: number | null} = await response.json();
+      setRevisions(current => [...new Set([...(cursor ? current : []), ...page.revisions])]);
+      setBefore(page.nextBefore);
+    } catch {
+      setError("Report history could not be loaded.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function openRevision(version: number) {
+    if (version === item.version) {setSelected(item); return;}
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch(url + "/" + version, {cache: "no-store"});
+      if (!response.ok) throw new Error("Report revision could not be loaded.");
+      setSelected(await response.json());
+    } catch {
+      setError("Report revision could not be loaded.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <div className="space-y-3">
+    <div className="flex flex-wrap items-center gap-3 text-sm">
+      <span>Published revision {selected.version}</span>
+      {!revisions.length && <button className="underline" type="button" disabled={busy} onClick={() => void loadHistory()}>View published revisions</button>}
+      {revisions.length > 1 && <label>Report revision
+        <select aria-label="Report revision" className="field-input ml-2" value={selected.version} disabled={busy} onChange={event => void openRevision(Number(event.target.value))}>
+          {revisions.map(version => <option key={version} value={version}>{version}</option>)}
+        </select>
+      </label>}
+      {revisions.length === 1 && <span>No earlier published revisions</span>}
+      {before && <button className="underline" type="button" disabled={busy} onClick={() => void loadHistory(before)}>Load older revisions</button>}
+    </div>
+    {error && <p role="alert" className="text-sm">{error}</p>}
+    <EngagementRecord record={selected}/>
+    <a className="inline-block text-sm font-semibold underline" href={url + "/" + selected.version + "/print"}
+      target="_blank" rel="noopener noreferrer">Open print-ready report</a>
+  </div>;
+}
 
 function AcceptChange({item, onAccepted}: {item: Extract<WorkspaceRecord, {kind: "change"}>;
   onAccepted: (record: Extract<WorkspaceRecord, {kind: "change"}>) => void}) {

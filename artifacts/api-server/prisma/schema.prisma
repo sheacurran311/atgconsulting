@@ -1336,7 +1336,20 @@ model QuoteInstallment {
   authorizedBy String?
   checkoutStartedAt DateTime?
   paidAt      DateTime?
+  refundEvents QuoteRefundEvent[]
   @@unique([proposalId, stage])
+}
+
+/// Signed provider refund snapshots. Historical installment totals may predate event coverage.
+model QuoteRefundEvent {
+  installmentId String
+  installment   QuoteInstallment @relation(fields: [installmentId], references: [id], onDelete: Cascade)
+  providerEventId String
+  occurredAt DateTime
+  priorCents Int
+  cumulativeCents Int
+
+  @@id([installmentId, providerEventId])
 }
 
 // Immutable consultant-reviewed context metadata; no credential or raw document storage.

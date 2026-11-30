@@ -7,6 +7,8 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import express, { type RequestHandler } from "express";
 import request from "supertest";
+import Stripe from "stripe";
+import { quoteLiveWebhook } from "./routes/quotePayments";
 import { emptyBusinessContext } from "./lib/businessContext";
 import { opportunity, readiness } from "./lib/consultingIntelligence";
 import { forecast, ForecastInput, kpiRegistry, MeasurementPlan, OpportunityReview } from "./lib/engagementMeasurement";
@@ -136,6 +138,28 @@ test("open SLA deadlines count covered time beyond ninety days", () => {
   assert.equal(slaTiming(open, calendar, "UTC", "2026-01-01T00:10:00Z")?.responseStatus, "open");
 });
 
+test("authorized SLA severity changes retain completed milestones and can restart outstanding clocks", () => {
+  const changeAt = "2025-11-04T10:30:00Z";
+  const revised = SlaIncident.parse({...incident, reportedAt: "2025-11-04T08:00:00Z",
+    acknowledgedAt: "2025-11-04T08:10:00Z", respondedAt: "2025-11-04T08:20:00Z",
+    restoredAt: "2025-11-04T11:00:00Z", resolvedAt: "2025-11-04T11:10:00Z", pauses: [],
+    severity: "P3", severityChanges: [{at: changeAt, severity: "P1", clock: "restart",
+      authorizationReference: "written approval", reason: "Scope escalation switched the pending restoration target"}],
+  });
+  const calendar = {intervals: [{day: "Tue" as const, startMinute: 480, endMinute: 720}],
+    excludedDates: [], targets: {P1: {responseMinutes: 5, restorationMinutes: 45}, P2: targets, P3: targets, P4: targets}};
+  const result = slaTiming(revised, calendar, "UTC", "2025-11-04T12:00:00Z");
+  assert.equal(result?.response, 20);
+  assert.equal(result?.responseMinutes, targets.responseMinutes);
+  assert.equal(result?.restoration, 30);
+  assert.equal(result?.restorationStatus, "met");
+  const continuing = slaTiming({...revised, severityChanges: [{...revised.severityChanges![0]!, clock: "keep-elapsed"}]},
+    calendar, "UTC", "2025-11-04T12:00:00Z");
+  assert.equal(continuing?.restoration, 180);
+  assert.equal(continuing?.restorationStatus, "breached");
+  assert.equal(SlaIncident.safeParse({...revised, severityChanges: [{...revised.severityChanges![0]!, at: "2025-11-04T11:20:00Z"}]}).success, false);
+});
+
 test("fee reconciliation separates invoice balances and documented cash and removes matched provider receipts",()=>{
   const receipt={id:"paid",liveMode:true,sessionId:"checkout",invoiceId:"invoice",amountCents:12000,refundedCents:2000,paidAt:new Date()};
   const entry={...financial,category:"engagement-payment" as const,grossCents:12000,paymentLink:"paid"};
@@ -146,6 +170,27 @@ test("fee reconciliation separates invoice balances and documented cash and remo
   assert.equal(result.documentedInvoiceBalanceCents,5000);
   assert.equal(result.contractedLessCollectedCents,12500);
   assert.equal(reconcileFees(0,[],[]).collectedCents,null);
+});
+
+test("manual invoices and partial receipts stay separate, unallocated refunds stay visible", () => {
+  const invoice = {...financial, reference: "INV-1", category: "engagement-invoice" as const, financialPeriod: "2025-10",
+    grossCents: 100000, attributableCents: 100000};
+  const payment = {...invoice, reference: "PAY-1", category: "engagement-payment" as const, grossCents: 25000,
+    attributableCents: 25000, paymentInvoice: invoice.reference, financialPeriod: "2025-11"};
+  const credit = {...payment, reference: "CREDIT-1", grossCents: -5000, attributableCents: -5000};
+  const provider = {id: "legacy", sessionId: "cs-legacy", invoiceId: "in-legacy", amountCents: 10000, refundedCents: 2000,
+    paidAt: new Date("2025-10-18T13:01:00Z"), liveMode: true};
+  const before = reconcileFees(125000, [invoice, payment, credit], [provider], "2025-10");
+  assert.equal(before.manualInvoiceBalanceCents, 100000);
+  assert.equal(before.collectedCents, 10000);
+  assert.equal(before.undatedRefundCents, 2000);
+  const current = reconcileFees(125000, [invoice, payment, credit], [provider]);
+  assert.equal(current.manualInvoiceCents, 100000);
+  assert.equal(current.manualInvoiceBalanceCents, 80000);
+  assert.equal(current.collectedCents, 28000);
+  assert.equal(sumFinancialLedger([invoice, payment, credit], current.cashPeriods, current.undatedRefundCents).investmentCents, 28000);
+  assert.equal(reconcileFees(null, [{...payment, sourceSystem: "Stripe", sourceRecord: "CS-LEGACY"}], [provider]).conflictingManualRecords, 1);
+  assert.equal(sumFinancialLedger([invoice]).investmentCents, null);
 });
 
 test("financial source namespaces distinguish independent ledgers and reserve legacy IDs conservatively", () => {
@@ -214,7 +259,7 @@ const plan = MeasurementPlan.parse({
 
 test("observations compare normalized values only against the exact reviewed plan and workstream",()=>{
   const id=randomUUID();
-  const bound={...plan,metrics:plan.metrics.map(metric=>({...metric,baseline:10,estimateWorkstream:{id,version:2}}))};
+  const bound={...plan,metrics:plan.metrics.map(metric=>({...metric,baseline:10,baselineStart:"2026-10-01",baselineEnd:"2026-10-03",evidenceClass:"System verified" as const,estimateWorkstream:{id,version:2}}))};
   const raw={planMetric:{version:3,kpiId:"processing-time",workstreamId:id},name:"Handling time",unit:"minutes",direction:"decrease",
     owner:"Operations",baseline:10,projected:6,observed:24,baselineStart:"2026-10-01",baselineEnd:"2026-10-03",observationStart:"2026-11-01",observationEnd:"2026-11-05",
     baselineEvidence:{classification:"controlled sample",reference:"First batch",capturedOn:"2026-10-03",method:"Timed jobs"},
@@ -230,6 +275,9 @@ test("observations compare normalized values only against the exact reviewed pla
   assert.equal(reviewObservation(metric,bound,4),null);
   assert.equal(reviewObservation({...metric,comparable:false},bound,3)?.targetVariance,null);
   assert.equal(schema.safeParse({...raw,sample:{...raw.sample,denominator:null}}).success,false);
+  assert.equal(schema.safeParse({...raw,sample:{...raw.sample,denominator:0}}).success,false);
+  const incomplete = schema.parse({...raw, comparable: false, sample: {...raw.sample, denominator: 0}});
+  assert.equal(reviewObservation(incomplete,bound,3)?.observed,null);
 });
 
 test("PostgreSQL revision routes keep published evidence private and enforce immutable reviewed relationships", {
@@ -352,6 +400,243 @@ test("PostgreSQL revision routes keep published evidence private and enforce imm
     await prisma.discoveryIntake.deleteMany({where: {id: intake.id}});
     await prisma.client.deleteMany({where: {id: {in: [clientId, otherId]}}});
     await prisma.user.deleteMany({where: {id: {in: users.map(user => user.id)}}});
+    await prisma.$disconnect();
+  }
+});
+
+test("P3 publishes and reopens the original normalized KPI, reconciled cash and SLA cutoffs", {
+  skip: !process.env.ATG_INTEGRATION_DATABASE_URL,
+}, async () => {
+  process.env.DATABASE_URL = process.env.ATG_INTEGRATION_DATABASE_URL;
+  const access = {
+    ATG_LIVE_QUOTE_PAYMENTS: "true", ATG_QUOTE_STRIPE_LIVE_KEY: "sk_live_synthetic",
+    ATG_QUOTE_STRIPE_LIVE_WEBHOOK_SECRET: "whsec_p3_fixture", ATG_TEST_QUOTE_PAYMENTS: "false",
+  };
+  const before = Object.fromEntries(Object.keys(access).map(key => [key, process.env[key]]));
+  Object.assign(process.env, access);
+  const [owner, other] = await Promise.all(["operator", "other"].map(name => prisma.user.create({
+    data: {email: randomUUID() + "@example.invalid", client: {create: {company: name}}}, include: {client: true},
+  })));
+  const clientId = owner!.client!.id;
+  const intake = await prisma.discoveryIntake.create({data: {clientId, consentGiven: true, expiresAt: new Date("2030-01-01")}});
+  const approvedAt = new Date("2025-09-16T14:00:00Z");
+  const investment = reviewedInvestment({workstreams: [{label: "Requests", amount: "1000"}], installments: [{label: "Initial", amount: "1000"}]});
+  const proposal = await prisma.discoveryProposal.create({data: {discoveryIntakeId: intake.id, status: "approved", approvedAt,
+    investment: JSON.stringify(investment)}});
+  const scope = {clientId, workspace: intake.id};
+  const auth: RequestHandler = (req, _res, next) => {
+    const mode = req.get("x-fixture");
+    const user = mode === "other" ? other! : owner!;
+    if (mode) (req as AuthedRequest).atgUser = {
+      id: user.id, clientId: user.client!.id, role: mode === "admin" ? "ADMIN" : "CLIENT", isImpersonating: false,
+    } as AuthedRequest["atgUser"];
+    next();
+  };
+  const app = express().post("/stripe/live", express.raw({type: "application/json"}), quoteLiveWebhook)
+    .use(express.json(), createEngagementWorkspaceRouter([auth], [auth]), createPortalRouter(auth));
+  const api = request(app);
+  const base = "/admin/clients/" + clientId + "/engagement-workspace/" + intake.id;
+  const clientBase = "/client/engagement-workspace/" + intake.id + "/value/";
+  const save = (kind: string, content: unknown, expectedVersion = 0) =>
+    api.put(base + "/" + kind).set("x-fixture", "admin").send({content, expectedVersion}).expect(201);
+  const publish = (kind: string, period?: string, expectedVersion = 1) =>
+    api.post(base + "/" + kind + "/publish").set("x-fixture", "admin").send({expectedVersion, period}).expect(201);
+  const sign = new Stripe("sk_test_fixture");
+  const webhook = async (id: string, type: string, at: string, object: object, prior?: number) => {
+    const payload = JSON.stringify({id, type, livemode: true, created: Date.parse(at) / 1000,
+      data: {object, previous_attributes: prior === undefined ? undefined : {amount_refunded: prior}}});
+    await api.post("/stripe/live").set("Content-Type", "application/json")
+      .set("Stripe-Signature", sign.webhooks.generateTestHeaderString({payload, secret: access.ATG_QUOTE_STRIPE_LIVE_WEBHOOK_SECRET}))
+      .send(payload).expect(200);
+  };
+
+  try {
+    const estimate = {label: "Requests", engagement: "project", months: 1, internalHourlyCents: 4321, additionalHourlyCents: 10000,
+      sharedSetupCents: 0, sharedMonthlyCents: 0, monthlyReserveCents: 0, contingencyPercent: 0, marginPercent: 50, slaCoverage: "Contract coverage",
+      workstreams: [{label: "Requests", serviceId: "workflow-engineering", quantity: 1, complexity: "medium",
+        discovery: 1, implementation: 2, testing: 1, documentation: 1, training: 1, advisory: 0, support: 0, monitoring: 0,
+        setupDirectCents: 0, monthlyDirectCents: 0, setupFeeCents: 100000, monthlyFeeCents: 0}]};
+    const saved = await save("estimate", {source: null, input: estimate, formulaVersion: 1});
+    const workstreamId = saved.body.content.input.workstreams[0].workstreamId;
+    const initialMeasure = {...plan, evaluationOn: "2025-10-01", forecast: {
+      ...assumption, monthlyWorkload: 150, minutesPerUnit: 8, hourlyCostCents: 3000,
+      conservative: {...scenario, incrementalMonthlyRevenueCents: 0, realizablePercent: 0, reductionPercent: 10},
+      expected: {...scenario, incrementalMonthlyRevenueCents: 0, realizablePercent: 0, reductionPercent: 25},
+      optimistic: {...scenario, incrementalMonthlyRevenueCents: 0, realizablePercent: 0, reductionPercent: 50},
+    }, metrics: [{...plan.metrics[0]!, baseline: 8, target: 5, baselineStart: "2025-09-01", baselineEnd: "2025-09-15",
+      evidence: "Private KPI source", evidenceClass: "System verified", estimateWorkstream: {id: workstreamId, version: saved.body.version}}]};
+    await save("measurement", initialMeasure);
+    await publish("measurement");
+    const targets = {definition: "Reviewed request", response: "120 minutes", updates: "Daily", restoration: "240 minutes"};
+    const terms = {responseMinutes: 120, restorationMinutes: 240};
+    const sla = {title: "Fixture coverage", atgParty: "ATG", clientParty: "Client", contractReference: "SOW 1", effectiveDate: "2025-09-16",
+      term: "Six months", scope: "Requests", deliverables: "Monitoring", exclusions: "Excluded dates", dependencies: "Authorization",
+      timezone: "America/Denver", coverage: "Weekdays 09:00 to 17:00", channels: "Portal",
+      severity: {P1: targets, P2: targets, P3: targets, P4: targets}, measurementClock: "Covered minutes from report",
+      availabilityAndMaintenance: "Documented service", governance: "Reviewed access", responsibilities: "Operator response",
+      reporting: "Monthly", commercialTerms: "Accepted scope", includedHours: 6, additionalHourlyCents: 10000,
+      changeAuthorization: "Written only", escalation: "Operator", terminationAndHandoff: "As agreed",
+      calendar: {intervals: ["Mon", "Tue", "Wed", "Thu", "Fri"].map(day => ({day, startMinute: 540, endMinute: 1020})),
+        excludedDates: ["2025-11-03"], targets: {P1: terms, P2: terms, P3: terms, P4: terms}}};
+    await save("sla", sla);
+    await publish("sla");
+    await api.post(base + "/sla/execute").set("x-fixture", "admin").send({
+      expectedVersion: 2, executedOn: "2025-09-16", signatureReference: "Private SLA signature",
+    }).expect(201);
+    const binding = newContractBinding({proposalId: proposal.id, approvedAt: approvedAt.toISOString(), statementOfWorkDigest: "p3-fixture",
+      measurementVersion: 2, additionalHourlyCents: 10000, slaVersion: 3, estimateVersion: saved.body.version, opportunities: []});
+    await prisma.engagementRevision.create({data: {...scope, kind: "contract-binding", version: 1, status: "internal",
+      content: JSON.stringify(binding), actorUserId: owner!.id}});
+    await api.post("/portal/proposal/accept").set("x-fixture", "client")
+      .send({proposalId: proposal.id, approvedAt: approvedAt.toISOString(), bindingDigest: binding.digest}).expect(200);
+
+    const installment = await prisma.quoteInstallment.create({data: {clientId, proposalId: proposal.id,
+      stage: 0, amountCents: 100000, liveMode: true, authorizedAt: approvedAt}});
+    const metadata = {entryId: installment.id, proposalId: proposal.id, attempt: "1", kind: "atg_live_quote"};
+    await webhook("evt-p3-receipt", "checkout.session.completed", "2025-10-31T20:00:00Z", {
+      id: "cs-private-" + installment.id, mode: "payment", currency: "usd", payment_status: "paid",
+      metadata, client_reference_id: clientId, amount_total: 100000, livemode: true, invoice: "in-private-p3",
+    });
+    const refund = {metadata, livemode: true, currency: "usd", amount: 100000, amount_refunded: 20000};
+    await webhook("evt-private-refund", "charge.refunded", "2025-11-03T16:00:00Z", refund, 0);
+    await webhook("evt-private-refund", "charge.refunded", "2025-11-03T16:00:00Z", refund, 0);
+    assert.equal(await prisma.quoteRefundEvent.count({where: {installmentId: installment.id}}), 1);
+
+    const payment = {...financial, reference: "PAY-P3", financialPeriod: "2025-10", category: "engagement-payment",
+      grossCents: 100000, attributableCents: 100000, capturedOn: "2025-10-31", sourceRecord: "private-bank-receipt"};
+    await save("financial", payment);
+    await publish("financial", payment.reference);
+    await save("financial", {...payment, paymentLink: installment.id, adjustmentReason: "Matched the provider receipt"}, 2);
+    await publish("financial", payment.reference, 3);
+    const benefit = {...financial, reference: "BEN-P3", financialPeriod: "2025-10", capturedOn: "2025-10-31",
+      sourceRecord: "private-benefit-evidence", grossCents: 30000, attributableCents: 30000};
+    await save("financial", benefit);
+    await publish("financial", benefit.reference);
+    const expense = {...benefit, reference: "EXP-P3", category: "operating-expense", sourceRecord: "private-expense-evidence",
+      grossCents: 10000, attributableCents: 10000};
+    await save("financial", expense);
+    await publish("financial", expense.reference);
+
+    const incident = {reference: "INC-P3", title: "Request queue paused", slaVersion: 3, severity: "P1", reportedAt: "2025-10-31T21:00:00Z",
+      acknowledgedAt: "2025-10-31T21:15:00Z", respondedAt: "2025-11-04T17:00:00Z", restoredAt: "2025-11-04T18:00:00Z",
+      resolvedAt: "2025-11-04T18:30:00Z", pauses: [{from: "2025-10-31T21:30:00Z", to: "2025-10-31T22:00:00Z",
+        reason: "Authorized client pause", authorizationReference: "private-pause-authorization"}],
+      escalations: "", exceptions: "", evidence: "private-incident-evidence"};
+    await save("sla-incident", incident);
+    await publish("sla-incident", incident.reference);
+    const baselineReadiness = {period: "2025-09", title: "Initial readiness", scores, summary: "Reviewed readiness baseline", recommendations: []};
+    await save("readiness", baselineReadiness);
+    await publish("readiness", baselineReadiness.period);
+    const currentReadiness = {...baselineReadiness, period: "2025-10", title: "October readiness",
+      scores: {...scores, team: {score: null, evidence: "Private internal team review"}}};
+    await save("readiness", currentReadiness);
+    await publish("readiness", currentReadiness.period);
+    const sampleEvidence = {classification: "system export", reference: "private-kpi-export", capturedOn: "2025-10-08", method: "private-system-query"};
+    const report = {period: "2025-10", summary: "October outcomes", limitations: "Reviewed subset of records", nextSteps: "Review",
+      kpis: [{name: "Processing time", unit: "minutes", direction: "decrease", owner: "Client",
+        planMetric: {version: 2, kpiId: "processing-time", workstreamId}, baseline: 8, projected: 6, observed: 120,
+        baselineStart: "2025-09-01", baselineEnd: "2025-09-15", observationStart: "2025-10-01", observationEnd: "2025-10-07",
+        baselineEvidence: {...sampleEvidence, capturedOn: "2025-09-15"}, observationEvidence: sampleEvidence,
+        sample: {count: 20, denominator: 20, basis: "per-unit", workload: "Standard completed requests", method: "private-sample-method", reviewedOn: "2025-10-08"},
+        attribution: "medium", comparable: true, dependencies: "Same working case mix"}],
+      sections: {implementation: "Queue routing accepted", operationalHealth: "Monitor reviewed incidents", roadmap: "Extend review",
+        methodology: "Normalize by completed requests", verifiedCapacityHours: null, capacityEvidence: null},
+      projectedCapacityHours: null, projectedCashCents: null, realized: [], actualCostCents: null, actualCostEvidence: null};
+    await save("value", report);
+    await publish("value", report.period);
+    const november = {...report, period: "2025-11", summary: "November outcomes", kpis: report.kpis.map(row => ({
+      ...row, observationStart: "2025-11-01", observationEnd: "2025-11-07", observationEvidence: {...sampleEvidence, capturedOn: "2025-11-08"},
+      sample: {...row.sample, reviewedOn: "2025-11-08"},
+    }))};
+    await save("value", november);
+    await publish("value", november.period);
+
+    const load = (month: string, version = 2, who = "client") =>
+      api.get(clientBase + month + "/" + version).set("x-fixture", who);
+    const october = (await load(report.period).expect(200)).body.reviewedEvidence;
+    const nov = (await load(november.period).expect(200)).body.reviewedEvidence;
+    assert.deepEqual(october.readiness, {
+      baseline: {period: "2025-09", version: 2, score: 100, coverage: 6},
+      current: {period: "2025-10", version: 2, score: null, coverage: 5},
+    });
+    const observation = october.observations[0];
+    assert.deepEqual([observation.version, observation.baseline, observation.target, observation.observed,
+      observation.baselineVariance, observation.targetVariance, observation.forecastVariance], [2, 8, 5, 6, -2, 1, 0]);
+    assert.deepEqual(Object.values(october.forecasts).map(row => (row as {capacityHours: number}).capacityHours), [2, 5, 10]);
+    assert.deepEqual(october.cash.cashPeriods, [{period: "2025-10", receivedCents: 100000, refundedCents: 0, netCents: 100000, records: 1}]);
+    assert.deepEqual([nov.cash.grossCashReceivedCents, nov.cash.cashRefundedCents, nov.cash.collectedCents, nov.cash.matchedRecords],
+      [100000, 20000, 80000, 1]);
+    assert.deepEqual(nov.cash.cashPeriods[1], {period: "2025-11", receivedCents: 0, refundedCents: 20000, netCents: -20000, records: 1});
+    assert.equal(october.finance.investmentCents, 110000);
+    assert.equal(nov.finance.investmentCents, 90000);
+    assert.ok(Math.abs(nov.finance.roiPercent - (-200 / 3)) < 0.00001);
+    const firstSla = october.incidents[0];
+    assert.deepEqual([firstSla.version, firstSla.slaVersion, firstSla.timing.asOf, firstSla.timing.elapsedCoveredMinutes,
+      firstSla.timing.response, firstSla.timing.responseStatus, firstSla.timing.restorationStatus],
+      [2, 3, "2025-11-01T06:00:00.000Z", 90, null, "open", "open"]);
+    assert.equal(firstSla.timing.responseDeadline, "2025-11-04T16:30:00.000Z");
+    assert.equal(firstSla.timing.restorationDeadline, "2025-11-04T18:30:00.000Z");
+    const liveSla = (await api.get(base + "/sla-incident/performance").set("x-fixture", "admin").expect(200)).body.incidents;
+    assert.equal(liveSla[0].timing.restoration, 210);
+    assert.doesNotMatch(JSON.stringify(liveSla), /private-incident|private-pause/);
+    const secondSla = nov.incidents[0].timing;
+    assert.deepEqual([secondSla.asOf, secondSla.elapsedCoveredMinutes, secondSla.response, secondSla.restoration,
+      secondSla.resolution, secondSla.responseStatus, secondSla.restorationStatus],
+      ["2025-12-01T07:00:00.000Z", 240, 150, 210, 240, "breached", "met"]);
+
+    await save("measurement", {...initialMeasure, metrics: [{...initialMeasure.metrics[0], baseline: 9}], amendment: {
+      priorVersion: 2, effectiveMonth: "2025-11", authorizedOn: "2025-10-31", authorizationReference: "private-written-approval",
+      reason: "Revalidated baseline on the amended operating procedure",
+    }}, 2);
+    await publish("measurement", undefined, 3);
+    await save("financial", {...expense, grossCents: 15000, attributableCents: 15000, adjustmentReason: "Corrected operating expense"}, 2);
+    await publish("financial", expense.reference, 3);
+    await save("sla-incident", {...incident, respondedAt: "2025-11-04T16:15:00Z"}, 2);
+    await publish("sla-incident", incident.reference, 3);
+    await save("value", {...report, summary: "October amended"}, 2);
+    await publish("value", report.period, 3);
+
+    await save("value", {...november, summary: "November amended", kpis: november.kpis.map(row => ({
+      ...row, baseline: 9, planMetric: {...row.planMetric, version: 4},
+    }))}, 2);
+    await publish("value", november.period, 3);
+    const amendedNovember = (await load(november.period, 4).expect(200)).body.reviewedEvidence;
+    assert.equal(amendedNovember.measurementVersion, 4);
+    assert.equal(amendedNovember.observations[0].baselineVariance, -3);
+    assert.equal(amendedNovember.incidents[0].timing.response, 105);
+    assert.deepEqual((await load(november.period).expect(200)).body.reviewedEvidence, nov);
+
+    assert.deepEqual((await api.get(clientBase + report.period).set("x-fixture", "client").expect(200)).body.revisions, [4, 2]);
+    const original = (await load(report.period).expect(200)).body;
+    assert.deepEqual(original.reviewedEvidence, october);
+    assert.equal(original.content.summary, report.summary);
+    assert.doesNotMatch(JSON.stringify(original), /private-|evt-private|internalHourlyCents|4321/);
+    const history = await api.get(base + "/value/history").query({period: report.period}).set("x-fixture", "admin").expect(200);
+    const [current, old] = [4, 2].map(version => history.body.records.find((row: {version: number}) => row.version === version));
+    assert.equal(current.reviewedEvidence.finance.investmentCents, 115000);
+    assert.equal(old.reviewedEvidence.finance.investmentCents, 110000);
+    assert.deepEqual(old.reviewedEvidence.sources.finance.find((item: {reference: string}) => item.reference === payment.reference), {reference: "PAY-P3", version: 4});
+    assert.equal(old.reviewedEvidence.sources.provider[0].installmentId, installment.id);
+    assert.equal(old.reviewedEvidence.sources.provider[0].refundEventIds.length, 0);
+    const print = await api.get(clientBase + report.period + "/2/print").set("x-fixture", "client").expect(200);
+    assert.match(print.text, /\$1,000\.00 gross receipts · \$0\.00 refunds · \$1,000\.00 net collections/);
+    assert.match(print.text, /90 covered minutes as of 2025-11-01T06:00:00.000Z/);
+    assert.match(print.text, /<td>8<\/td><td>6<\/td><td>6<\/td><td>minutes per unit<\/td>/);
+    assert.doesNotMatch(print.text, /October amended|private-|4321/);
+    const adminPrint = await api.get(base + "/value/" + report.period + "/2/print").set("x-fixture", "admin").expect(200);
+    assert.equal(adminPrint.text, print.text);
+    await load(report.period, 2, "other").expect(404);
+    await api.get(clientBase + report.period + "/2/print").set("x-fixture", "other").expect(404);
+  } finally {
+    await prisma.quoteInstallment.deleteMany({where: {proposalId: proposal.id}});
+    await prisma.discoveryProposal.delete({where: {id: proposal.id}});
+    await prisma.discoveryIntake.delete({where: {id: intake.id}});
+    await prisma.client.deleteMany({where: {id: {in: [clientId, other!.client!.id]}}});
+    await prisma.user.deleteMany({where: {id: {in: [owner!.id, other!.id]}}});
+    for (const [key, value] of Object.entries(before)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
     await prisma.$disconnect();
   }
 });

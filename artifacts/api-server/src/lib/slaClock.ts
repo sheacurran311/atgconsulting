@@ -22,6 +22,8 @@ export const SlaIncident = z.object({
   slaVersion: z.number().int().positive(),
   severity: z.enum(["P1", "P2", "P3", "P4"]),
   reportedAt: dateTime,
+  severityChanges: z.array(z.object({at: dateTime, severity: z.enum(["P1", "P2", "P3", "P4"]),
+    clock: z.enum(["keep-elapsed", "restart"]), authorizationReference: note, reason: note}).strict()).max(12).optional(),
   acknowledgedAt: dateTime.nullable(),
   respondedAt: dateTime.nullable(),
   restoredAt: dateTime.nullable(),
@@ -41,6 +43,14 @@ export const SlaIncident = z.object({
   if (record.restoredAt && record.resolvedAt && Date.parse(record.restoredAt) > Date.parse(record.resolvedAt)) {
     issue("Resolution must follow restoration when both timestamps are known.");
   }
+  let previousChange = reported;
+  for (const change of record.severityChanges ?? []) {
+    const at = Date.parse(change.at);
+    if (at <= previousChange || (record.resolvedAt && at > Date.parse(record.resolvedAt))) {
+      issue("Severity changes must be in chronological order during the incident.");
+    }
+    previousChange = at;
+  }
   const pauses = record.pauses.map(pause => ({from: Date.parse(pause.from), to: Date.parse(pause.to)})).sort((a, b) => a.from - b.from);
   if (pauses.some((pause, i) => pause.from < reported || pause.to <= pause.from || (i > 0 && pause.from < pauses[i - 1]!.to))) {
     issue("Authorized pauses must be nonoverlapping and start after the incident was reported.");
@@ -55,18 +65,21 @@ export function validTimezone(zone: string) {
 
 const MINUTE = 60_000;
 const MAX_HISTORY = 3660 * 1440 * MINUTE;
+const DEADLINE_HORIZON = 90 * 1440 * MINUTE;
 
-export function slaTiming(record: SlaIncident, calendar: SlaCalendar | undefined, timezone: string, asOf?: string) {
+function slaTimingBase(record: SlaIncident, calendar: SlaCalendar | undefined, timezone: string, asOf?: string) {
   if (!calendar || !validTimezone(timezone)) return null;
   const format = new Intl.DateTimeFormat("en-CA", {timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit",
     weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23"});
   const start = Date.parse(record.reportedAt);
   const cutoff = asOf ? Date.parse(asOf) : null;
   if (cutoff !== null && (!Number.isFinite(cutoff) || cutoff < start)) return null;
+  const endOfIncident = record.resolvedAt ? Date.parse(record.resolvedAt) : null;
+  const elapsedUntil = cutoff === null ? null : new Date(Math.min(cutoff, endOfIncident ?? cutoff)).toISOString();
   const events = [
     ["acknowledgment", record.acknowledgedAt], ["response", record.respondedAt],
     ["restoration", record.restoredAt], ["resolution", record.resolvedAt],
-    ["elapsedCoveredMinutes", asOf ?? null],
+    ["elapsedCoveredMinutes", elapsedUntil],
   ] as const;
   const measured: Record<typeof events[number][0], number | null> = {
     acknowledgment: null, response: null, restoration: null, resolution: null, elapsedCoveredMinutes: null,
@@ -94,7 +107,6 @@ export function slaTiming(record: SlaIncident, calendar: SlaCalendar | undefined
       minute: Number(parts.hour) * 60 + Number(parts.minute)};
   }
   let covered = 0;
-  let next = 0;
   let responseDeadline: string | null = null;
   let restorationDeadline: string | null = null;
   function credit(from: number, to: number) {
@@ -108,35 +120,106 @@ export function slaTiming(record: SlaIncident, calendar: SlaCalendar | undefined
     }
     covered = total;
   }
-  for (let at = start; next < checkpoints.length;) {
-    const eventAt = checkpoints[next]!.at;
-    if (at === eventAt) { measured[checkpoints[next]!.key] = covered / MINUTE; next++; continue; }
-    const here = local(at);
-    const minuteStart = Math.floor(at / MINUTE) * MINUTE;
-    let end = Math.min(eventAt, minuteStart + (60 - here.minute % 60) * MINUTE);
-    const last = local(end - 1);
-    if (last.date !== here.date || last.minute !== here.minute + Math.floor((end - 1 - minuteStart) / MINUTE)) {
-      end = Math.min(end, minuteStart + MINUTE);
-    }
-    if (!excluded.has(here.date)) {
-      for (const window of windows.get(here.day) ?? []) {
-        let from = Math.max(at, minuteStart + (window.start - here.minute) * MINUTE);
-        const to = Math.min(end, minuteStart + (window.end - here.minute) * MINUTE);
-        for (const pause of pauses) {
-          if (pause.from >= to || pause.to <= from) continue;
-          credit(from, pause.from);
-          from = Math.max(from, pause.to);
-        }
-        credit(from, to);
+  function advance(from: number, until: number, project = false) {
+    for (let at = from; at < until && (!project || !responseDeadline || !restorationDeadline);) {
+      const here = local(at);
+      const minuteStart = Math.floor(at / MINUTE) * MINUTE;
+      let end = Math.min(until, minuteStart + (60 - here.minute % 60) * MINUTE);
+      const last = local(end - 1);
+      if (last.date !== here.date || last.minute !== here.minute + Math.floor((end - 1 - minuteStart) / MINUTE)) {
+        end = Math.min(end, minuteStart + MINUTE);
       }
+      if (!excluded.has(here.date)) {
+        for (const window of windows.get(here.day) ?? []) {
+          let availableFrom = Math.max(at, minuteStart + (window.start - here.minute) * MINUTE);
+          const availableTo = Math.min(end, minuteStart + (window.end - here.minute) * MINUTE);
+          for (const pause of pauses) {
+            if (pause.from >= availableTo || pause.to <= availableFrom) continue;
+            credit(availableFrom, pause.from);
+            availableFrom = Math.max(availableFrom, pause.to);
+          }
+          credit(availableFrom, availableTo);
+        }
+      }
+      at = end;
     }
-    at = end;
+  }
+  let cursor = start;
+  for (const checkpoint of checkpoints) {
+    advance(cursor, checkpoint.at);
+    measured[checkpoint.key] = covered / MINUTE;
+    cursor = checkpoint.at;
+  }
+  if (cutoff !== null && complete && (endOfIncident === null || endOfIncident > cutoff)
+      && ((!responseDeadline && measured.response === null) || (!restorationDeadline && measured.restoration === null))) {
+    advance(cutoff, Math.min(cutoff + DEADLINE_HORIZON, start + MAX_HISTORY), true);
   }
   const state = (minutes: number | null, target: number) => minutes !== null ? minutes <= target ? "met" : "breached"
-    : measured.elapsedCoveredMinutes === null ? "unknown" : measured.elapsedCoveredMinutes > target ? "breached" : "open";
+    : measured.elapsedCoveredMinutes === null ? "unknown" : measured.elapsedCoveredMinutes > target ? "breached" : endOfIncident !== null && cutoff! >= endOfIncident ? "unknown" : "open";
   return {...measured, ...targets, timezone, version: 2 as const, asOf: asOf ?? null, complete,
     responseDeadline, restorationDeadline, responseStatus: state(measured.response, targets.responseMinutes),
     restorationStatus: state(measured.restoration, targets.restorationMinutes),
     metResponse: measured.response === null ? null : measured.response <= targets.responseMinutes,
     metRestoration: measured.restoration === null ? null : measured.restoration <= targets.restorationMinutes};
+}
+
+
+export function slaTiming(record: SlaIncident, calendar: SlaCalendar | undefined, timezone: string, asOf?: string) {
+  const original = slaTimingBase(record, calendar, timezone, asOf);
+  if (!original || !record.severityChanges?.length) return original;
+  const evaluate = (milestone: string | null) => {
+    const end = Math.min(Date.parse(milestone ?? asOf ?? record.resolvedAt ?? record.reportedAt),
+      asOf ? Date.parse(asOf) : Infinity);
+    let start = record.reportedAt;
+    let severity = record.severity;
+    for (const change of record.severityChanges ?? []) {
+      if (Date.parse(change.at) > end) break;
+      if (change.clock === "restart") start = change.at;
+      severity = change.severity;
+    }
+    return slaTimingBase({...record, severity, reportedAt: start, severityChanges: undefined,
+      acknowledgedAt: null, respondedAt: record.respondedAt && Date.parse(record.respondedAt) >= Date.parse(start) ? record.respondedAt : null,
+      restoredAt: record.restoredAt && Date.parse(record.restoredAt) >= Date.parse(start) ? record.restoredAt : null,
+      resolvedAt: record.resolvedAt && Date.parse(record.resolvedAt) >= Date.parse(start) ? record.resolvedAt : null,
+    }, calendar, timezone, asOf);
+  };
+  const response = evaluate(record.respondedAt);
+  const restoration = evaluate(record.restoredAt);
+  if (!response || !restoration) return original;
+  return {...original, response: response.response, responseMinutes: response.responseMinutes,
+    responseDeadline: response.responseDeadline, responseStatus: response.responseStatus, metResponse: response.metResponse,
+    restoration: restoration.restoration, restorationMinutes: restoration.restorationMinutes,
+    restorationDeadline: restoration.restorationDeadline, restorationStatus: restoration.restorationStatus,
+    metRestoration: restoration.metRestoration, complete: original.complete && response.complete && restoration.complete};
+}
+
+// Find the first instant of a calendar month in the executed agreement's time zone.
+export function slaMonthStart(period: string, timezone: string) {
+  const guess = Date.parse(period + "-01T00:00:00Z");
+  const format = new Intl.DateTimeFormat("sv-SE", {timeZone: timezone, year: "numeric", month: "2-digit"});
+  let low = guess - 36 * 60 * MINUTE;
+  let high = guess + 36 * 60 * MINUTE;
+  while (high - low > 1) {
+    const mid = low + Math.floor((high - low) / 2);
+    if (format.format(mid) < period) low = mid;
+    else high = mid;
+  }
+  return high;
+}
+
+export function slaReportTiming(incident: SlaIncident, calendar: SlaCalendar | undefined, timezone: string, period: string, now: number) {
+  if (!validTimezone(timezone)) return undefined;
+  const start = slaMonthStart(period, timezone);
+  const next = new Date(period + "-01T00:00:00Z");
+  next.setUTCMonth(next.getUTCMonth() + 1);
+  const end = slaMonthStart(next.toISOString().slice(0, 7), timezone);
+  const cutoff = Math.min(end, now);
+  if (cutoff < start || Date.parse(incident.reportedAt) >= cutoff ||
+      (incident.resolvedAt && Date.parse(incident.resolvedAt) < start)) return undefined;
+  const beforeCutoff = (value: string | null) => value && Date.parse(value) < end ? value : null;
+  return slaTiming({...incident, acknowledgedAt: beforeCutoff(incident.acknowledgedAt),
+    respondedAt: beforeCutoff(incident.respondedAt), restoredAt: beforeCutoff(incident.restoredAt),
+    resolvedAt: beforeCutoff(incident.resolvedAt),
+    severityChanges: incident.severityChanges?.filter(change => Date.parse(change.at) < cutoff),
+    pauses: incident.pauses.filter(pause => Date.parse(pause.from) < cutoff)}, calendar, timezone, new Date(cutoff).toISOString());
 }

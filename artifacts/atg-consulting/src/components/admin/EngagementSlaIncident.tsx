@@ -69,6 +69,28 @@ export function EngagementSlaIncident({value, change, versions, recorded}: {
       {(["evidence", "exceptions", "escalations"] as const).map((key, i) => <TextField key={key} multiline
         label={["Evidence reference", "Client-visible exceptions", "Escalation record"][i]} value={value[key]} onChange={text => assign({[key]: text})} />)}
     </div>
+    {(value.severityChanges ?? []).map((change, index) => {
+      const assignChange = (patch: Partial<typeof change>) => assign({
+        severityChanges: value.severityChanges?.map((item, i) => i === index ? {...item, ...patch} : item),
+      });
+      return <fieldset className={formGrid} key={index}>
+        <legend>Authorized severity change {index + 1}</legend>
+        <TextField label="Effective at (with offset)" value={change.at} onChange={at => assignChange({at})}/>
+        <SelectField label="Revised severity" value={change.severity} choices={severity.map(value => ({value, label: value}))}
+          onChange={severity => assignChange({severity})}/>
+        <SelectField label="Agreed clock treatment" value={change.clock}
+          choices={[{value: "keep-elapsed", label: "Keep elapsed covered time"}, {value: "restart", label: "Restart outstanding targets"}]}
+          onChange={clock => assignChange({clock})}/>
+        <TextField label="Private authorization reference" value={change.authorizationReference}
+          onChange={authorizationReference => assignChange({authorizationReference})}/>
+        <TextField label="Reason for severity change" value={change.reason} onChange={reason => assignChange({reason})}/>
+        <button type="button" className="btn-ghost" onClick={() =>
+          assign({severityChanges: value.severityChanges?.filter((_, i) => i !== index)})}>Remove severity change</button>
+      </fieldset>;
+    })}
+    <button type="button" className="btn-ghost" disabled={(value.severityChanges?.length ?? 0) >= 12} onClick={() => assign({
+      severityChanges: [...(value.severityChanges ?? []), {at: "", severity: value.severity, clock: "keep-elapsed", authorizationReference: "", reason: ""}],
+    })}>Add authorized severity change</button>
     {value.pauses.map((pause, i) => <fieldset key={i} className={formGrid}><legend>Authorized pause {i + 1}</legend>
       {(["from", "to", "reason", "authorizationReference"] as const).map((key, idx) => <TextField key={key} label={["Starts at", "Ends at", "Dependency or pause reason", "Authorization reference"][idx]}
         value={pause[key]} onChange={text => assign({pauses: value.pauses.map((item, j) => i === j ? {...item, [key]: text} : item)})} />)}

@@ -61,6 +61,24 @@ const sample = {kind: "change", workspace: "intake-a", period: "CO-001", version
     timeline: "Week two", acceptance: "Complete the session", includedHours: 2, additionalHourlyCents: 10000, additionalFeeCents: 20000,
     commercialTerms: "Invoice after acceptance"}};
 
+const reportMonth = "2025-10";
+const reportFixture = {kind: "value", workspace: "intake-a", period: reportMonth, version: 2,
+  status: "published", createdAt: "2025-11-15T16:00:00Z", content: {
+    period: reportMonth, summary: "Original October outcomes", nextSteps: "Continue monitoring", limitations: "Synthetic sample",
+    projectedCapacityHours: null, projectedCashCents: null, actualCostCents: null, realized: [],
+    kpis: [{name: "Request processing time", unit: "minutes", owner: "Client", direction: "decrease", baseline: 8,
+      projected: 6, observed: 120, observationStart: "2025-10-01", observationEnd: "2025-10-07",
+      baselineStart: "2025-09-01", baselineEnd: "2025-09-15", attribution: "medium", dependencies: "Same workload"}],
+  }, calculation: {realizedCashCents: null, netCashCents: null, actualRoiPercent: null, observedChanges: [-2]},
+  reviewedEvidence: {measurementVersion: 2, finance: {investmentRecords: 0}, incidents: [{reference: "INC-P3",
+    version: 2, slaVersion: 3, timing: {elapsedCoveredMinutes: 90, asOf: "2025-11-01T06:00:00.000Z",
+      responseStatus: "open", restorationStatus: "open"}}], observations: [{version: 2, label: "Requests",
+    kpiId: "processing-time", workstreamId: "requests", baseline: 8, observed: 6, target: 5,
+    baselineVariance: -2, targetVariance: 1, forecastVariance: 0, basis: "per-unit"}]}};
+const revisedReport = {...reportFixture, version: 4, content: {...reportFixture.content, summary: "Amended October outcomes"}};
+const reportOnly = process.argv.includes("--report-history");
+const clientReport = "/api/client/engagement-workspace/intake-a/value/" + reportMonth;
+const adminReport = base + "/intake-a/value";
 const browser = await chromium.launch({headless: true, ...(process.env.ATG_CHROMIUM_EXECUTABLE
   ? {executablePath: process.env.ATG_CHROMIUM_EXECUTABLE, args: ["--no-sandbox", "--disable-dev-shm-usage"]}
   : process.platform === "win32" ? {channel: "msedge"} : {})});
@@ -83,7 +101,7 @@ try {
       if (url.pathname === "/api/admin/clients/client-a") return json(client);
       if (url.pathname === "/api/admin/clients/client-a/prep") return json({});
       if (url.pathname === base) return json({workflowSpecifications, intakes: [{id: "intake-a", status: "reviewed", createdAt: "2026-11-20T15:00:00.000Z", engagementId: null}]});
-      if ([base + "/unlinked", base + "/intake-a"].includes(url.pathname)) return json({records: [draft, readinessDraft].filter(Boolean), source: null, measurement, contextVersion: 2});
+      if ([base + "/unlinked", base + "/intake-a"].includes(url.pathname)) return json({records: [draft, readinessDraft, ...(url.pathname.endsWith("/intake-a") ? [revisedReport] : [])].filter(Boolean), source: null, measurement, contextVersion: 2});
       if (url.pathname === base + "/unlinked/readiness" && method === "PUT") {
         const data = route.request().postDataJSON();
         assert.equal(data.content.scores.infrastructure.score, 2);
@@ -115,7 +133,13 @@ try {
       if (url.pathname === "/api/portal/status") return json({hasClient: true, hasIntake: true, tier: "GUIDED", clientId: "client-a", personalizedSlugs: []});
       if (["/api/client/reports", "/api/workbench/messages"].includes(url.pathname)) return json([]);
       if (url.pathname === "/api/client/seo/connections") return json({enabled: false, connections: []});
-      if (url.pathname === "/api/client/engagement-workspace") return json({records: [sample, readinessDraft].filter(Boolean), readinessBaselines: readinessDraft ? [readinessDraft] : []});
+      if (url.pathname === adminReport + "/history" && url.searchParams.get("period") === reportMonth) {
+        return json({records: [revisedReport, {...reportFixture, reviewedEvidence: {...reportFixture.reviewedEvidence,
+          sources: {finance: [{reference: "PAY-P3", version: 4}], provider: []}}}], nextBefore: null});
+      }
+      if (url.pathname === clientReport) return json({revisions: [4, 2], nextBefore: null});
+      if (url.pathname === clientReport + "/2") return json(reportFixture);
+      if (url.pathname === "/api/client/engagement-workspace") return json({records: [sample, readinessDraft, revisedReport].filter(Boolean), readinessBaselines: readinessDraft ? [readinessDraft] : []});
       if (url.pathname === "/api/client/engagement-workspace/change/accept" && method === "POST") {
         assert.deepEqual(route.request().postDataJSON(), {workspace: "intake-a", reference: "CO-001", expectedVersion: 2, authorized: true});
         accepted = true;
@@ -126,6 +150,41 @@ try {
     });
     const noOverflow = async () => assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true,
       "Horizontal overflow at " + viewport.width);
+    const viewAdminHistory = async () => {
+      await page.goto("https://fixture.example.invalid/admin/clients/client-a/engagement");
+      await page.getByLabel("Client engagement").selectOption("intake-a");
+      await page.getByRole("button", {name: "Monthly ROI", exact: true}).click();
+      await page.getByLabel("Report month", {exact: true}).fill(reportMonth);
+      await page.getByRole("button", {name: "Load revision history"}).click();
+      await page.getByText("View published report revision 2", {exact: true}).click();
+      await page.getByText("Original October outcomes").waitFor();
+      await page.getByText("PAY-P3 · revision 4").waitFor();
+      assert.equal(await page.getByRole("link", {name: "Open print-ready report"}).getAttribute("href"),
+        adminReport + "/" + reportMonth + "/2/print");
+      await noOverflow();
+    };
+    const viewClientHistory = async () => {
+      await page.getByText("Monthly value report · " + reportMonth, {exact: true}).click();
+      await page.getByText("Amended October outcomes").waitFor();
+      await page.getByRole("button", {name: "View published revisions"}).click();
+      await page.getByLabel("Report revision", {exact: true}).selectOption("2");
+      await page.getByText("Original October outcomes").waitFor();
+      await page.getByText("6 projected · 6 observed").waitFor();
+      await page.getByText(/90 covered minutes as of/).waitFor();
+      assert.equal(await page.getByText("PAY-P3 · revision 4").count(), 0);
+      assert.equal(await page.getByRole("link", {name: "Open print-ready report"}).getAttribute("href"), clientReport + "/2/print");
+      await noOverflow();
+    };
+    if (reportOnly) {
+      await viewAdminHistory();
+      clientView = true;
+      await page.goto("https://fixture.example.invalid/app/reports");
+      await viewClientHistory();
+      assert.deepEqual(errors, []);
+      console.log("Published report history passed at " + viewport.width + "px");
+      await page.close();
+      continue;
+    }
     await page.goto("https://fixture.example.invalid/admin/clients/client-a/engagement");
     await page.getByText("Workflow implementation specifications", {exact: true}).click();
     await page.getByLabel("Specification service").selectOption("voice-ai");
@@ -195,8 +254,10 @@ try {
     await page.getByLabel("Verification stage").selectOption("validated-template");
     await page.getByLabel("Private verification evidence").fill("Synthetic dispatch acceptance record");
     await noOverflow();
+    await viewAdminHistory();
     clientView = true;
     await page.goto("https://fixture.example.invalid/app/reports");
+    await viewClientHistory();
     await page.getByText("Readiness baseline and comparison").waitFor();
     await page.getByText("CO-001 · Extra training · Review", {exact: true}).click({timeout: 6000}).catch(async error => {
       throw new Error("Client reports fixture failed at " + page.url() + "\n" + (await page.locator("body").innerText()).slice(0, 1000) + "\n" + errors.join("\n"), {cause: error});
@@ -220,5 +281,6 @@ try {
     });
     await page.close();
   }
-  console.log("PASS: admin readiness, opportunity, measurement, finance, pricing, SLA, ROI, advisory and SEO UI, and client readiness and change-order acceptance and public demo interaction at 390px, 768px and 1440px. All HTTP requests used fixtures.");
+  console.log(reportOnly ? "PASS: admin and client published report history at 390px, 768px and 1440px. All HTTP requests used fixtures." :
+  "PASS: admin readiness, opportunity, measurement, finance, pricing, SLA, ROI, advisory and SEO UI, and client report history, readiness and change-order acceptance and public demo interaction at 390px, 768px and 1440px. All HTTP requests used fixtures.");
 } finally {await browser.close();}

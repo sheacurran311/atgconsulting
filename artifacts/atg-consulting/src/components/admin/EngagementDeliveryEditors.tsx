@@ -208,8 +208,8 @@ export function ValueEditor({value,onChange,plan,config}: {plan?:{version:number
           <SelectField label="Unit" value={metric.unit} choices={choices(["hours", "count", "score", "percent", "USD", "minutes"] as const)} onChange={next => change("unit", next)} />
           <SelectField label="Desired direction" value={metric.direction} choices={choices(["increase", "decrease"] as const)} onChange={next => change("direction", next)} />
           <NumericField min={metric.unit==="USD" ? -1e9 : 0} label="Baseline value" value={metric.baseline} onChange={next => change("baseline", next)} />
-          <NumericField min={metric.unit==="USD" ? -1e9 : 0} label="Projected value" value={metric.projected} onChange={next => change("projected", next)} />
-          <NumericField min={metric.unit==="USD" ? -1e9 : 0} label="Observed value" value={metric.observed} onChange={next => change("observed", next)} />
+          <NumericField min={metric.unit==="USD" ? -1e9 : 0} label={metric.sample?.basis === "per-unit" ? "Projected value per unit" : "Projected value"} value={metric.projected} onChange={next => change("projected", next)} />
+          <NumericField min={metric.unit==="USD" ? -1e9 : 0} label={metric.sample?.basis === "per-unit" ? "Observed total before normalization" : "Observed value"} value={metric.observed} onChange={next => change("observed", next)} />
           <SelectField label="Attribution confidence" value={metric.attribution}
             choices={choices(["unassessed", "low", "medium", "high"] as const)} onChange={next => change("attribution", next)} />
           {([["baselineStart", "Baseline start"], ["baselineEnd", "Baseline end"], ["observationStart", "Observation start"],

@@ -1,4 +1,4 @@
-import type { FinancialEntryInput } from "@/lib/engagementWorkspace";
+import { usd, type FinancialEntryInput } from "@/lib/engagementWorkspace";
 import { card, formGrid, NumericField, SelectField, TextField } from "./EngagementFields";
 
 export function newFinancialEntry(reference: string, period: string): FinancialEntryInput {
@@ -8,11 +8,16 @@ export function newFinancialEntry(reference: string, period: string): FinancialE
     capturedOn: "", evidenceMethod: "", permissions: "", limitations: "", adjustmentReason: ""};
 }
 
-export function EngagementFinancialEditor({entry, onChange, existing}: {
-  entry: FinancialEntryInput; onChange: (next: FinancialEntryInput) => void; existing: boolean;
+export type FinancialSources = {
+  provider: {installmentId: string; amountCents: number; receivedAt: string}[];
+  reviewed: Pick<FinancialEntryInput, "reference" | "title" | "category" | "financialPeriod">[];
+};
+
+export function EngagementFinancialEditor({entry, onChange, existing, sources}: {
+  entry: FinancialEntryInput; onChange: (next: FinancialEntryInput) => void; existing: boolean; sources?: FinancialSources;
 }) {
   const assign = (change: Partial<FinancialEntryInput>) => onChange({...entry, ...change});
-  const cost = entry.category === "engagement-payment" || entry.category === "operating-expense";
+  const cost = ["engagement-payment", "engagement-invoice", "operating-expense"].includes(entry.category);
   return <div className={card}>
     <p className="text-sm">Record verified payments, incremental expenses, and attributable benefits. Use stable evidence IDs across the engagement. Keep supporting documents in their authorized systems.</p>
     <div className={formGrid}>
@@ -20,15 +25,31 @@ export function EngagementFinancialEditor({entry, onChange, existing}: {
       <TextField label="Workstream" value={entry.workstream} onChange={workstream => assign({workstream})} />
       {existing ? <p className="text-sm">Source · {entry.sourceSystem} · {entry.sourceRecord}<br />Period · {entry.financialPeriod} · {entry.category}</p> : <>
         <SelectField label="Entry category" value={entry.category} onChange={category => assign({category, incrementalCents: 0, incrementalCostRecord: "",
-          attributableCents: category === "engagement-payment" || category === "operating-expense" ? entry.grossCents : 0})}
-          choices={[{value: "engagement-payment", label: "Actual engagement payment"}, {value: "operating-expense", label: "Incremental operating expense"},
+          attributableCents: ["engagement-payment", "engagement-invoice", "operating-expense"].includes(category) ? entry.grossCents : 0,
+          paymentLink: undefined, paymentInvoice: undefined})}
+          choices={[{value: "engagement-payment", label: "Actual engagement payment"}, {value: "engagement-invoice", label: "Manual engagement invoice"}, {value: "operating-expense", label: "Incremental operating expense"},
             {value: "expense-reduction", label: "Expense reduction"}, {value: "incremental-revenue", label: "Observed incremental revenue"}]} />
         <TextField label="Financial period" type="month" value={entry.financialPeriod} onChange={financialPeriod => assign({financialPeriod})} />
         <TextField label="Source system" value={entry.sourceSystem} onChange={sourceSystem => assign({sourceSystem})} />
         <TextField label="Source account or ledger namespace (optional)" value={entry.sourceAccount ?? ""} onChange={sourceAccount => assign({sourceAccount: sourceAccount.trim() ? sourceAccount : undefined})} />
         <TextField label="Stable source record ID" value={entry.sourceRecord} onChange={sourceRecord => assign({sourceRecord})} />
       </>}
-      {entry.category==="engagement-payment" && <TextField label="Matching provider installment ID" value={entry.paymentLink ?? ""} onChange={v=>assign({paymentLink:v || undefined})}/>}
+      <TextField label="Financial event date" type="date" value={entry.eventOn ?? ""} onChange={eventOn => assign({eventOn: eventOn || undefined})}/>
+      {entry.category === "engagement-payment" && <>
+        <SelectField label="Matching provider receipt" value={entry.paymentLink ?? ""}
+          onChange={id => assign({paymentLink: id || undefined, paymentInvoice: id ? undefined : entry.paymentInvoice})}
+          choices={[{value: "", label: "No provider match"}, ...(sources?.provider ?? []).map(receipt =>
+            ({value: receipt.installmentId, label: usd(receipt.amountCents) + " received " + receipt.receivedAt.slice(0, 10) + " · " + receipt.installmentId}))]}/>
+        {!entry.paymentLink && <SelectField label="Apply payment to manual invoice" value={entry.paymentInvoice ?? ""}
+          onChange={reference => assign({paymentInvoice: reference || undefined})}
+          choices={[{value: "", label: "Unallocated payment"}, ...(sources?.reviewed ?? []).filter(row => row.category === "engagement-invoice")
+            .map(row => ({value: row.reference, label: row.reference + " · " + row.title}))]}/>}
+      </>}
+      {entry.grossCents < 0 && <SelectField label="Reverses reviewed financial entry" value={entry.reversalOf ?? ""}
+        onChange={reference => assign({reversalOf: reference || undefined})}
+        choices={[{value: "", label: "Independent adjustment"}, ...(sources?.reviewed ?? [])
+          .filter(row => row.category === entry.category && row.reference !== entry.reference)
+          .map(row => ({value: row.reference, label: row.reference + " · " + row.title}))]}/>}
       <NumericField label="Documented gross financial change (USD)" min={-1e9} currency value={entry.grossCents}
         onChange={grossCents => assign({grossCents: grossCents ?? 0, ...(cost ? {attributableCents: grossCents ?? 0} : {})})} />
       {entry.category === "incremental-revenue" && <>

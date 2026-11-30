@@ -19,7 +19,12 @@ export function paymentKind(mode: QuotePaymentMode) {
   return mode === "test" ? "atg_test_quote" : "atg_live_quote";
 }
 
-export async function reconcileQuoteSession(session: Stripe.Checkout.Session, mode: QuotePaymentMode) {
+function providerDate(seconds: number | undefined) {
+  return Number.isSafeInteger(seconds) && seconds! > 0 && seconds! < 253402300800
+    ? new Date(seconds! * 1000) : null;
+}
+
+export async function reconcileQuoteSession(session: Stripe.Checkout.Session, mode: QuotePaymentMode, created?: number) {
   const liveMode = mode === "live";
   if (session.livemode !== liveMode || session.metadata?.kind !== paymentKind(mode) || session.payment_status !== "paid") return false;
   const entry = await prisma.quoteInstallment.findUnique({where: {id: session.metadata.entryId ?? ""}});
@@ -29,19 +34,32 @@ export async function reconcileQuoteSession(session: Stripe.Checkout.Session, mo
       (entry.sessionId && entry.sessionId !== session.id)) return false;
   const update = await prisma.quoteInstallment.updateMany({
     where: {id: entry.id, liveMode, attempt: entry.attempt, paidAt: null, OR: [{sessionId: null}, {sessionId: session.id}]},
-    data: {sessionId: session.id, paidAt: new Date(), invoiceId: typeof session.invoice === "string" ? session.invoice : session.invoice?.id},
+    data: {sessionId: session.id, paidAt: providerDate(created) ?? new Date(), invoiceId: typeof session.invoice === "string" ? session.invoice : session.invoice?.id},
   });
   return update.count > 0 || !!(await prisma.quoteInstallment.findFirst({where: {id: entry.id, paidAt: {not: null}, sessionId: session.id}, select: {id: true}}));
 }
 
-export async function reconcileQuoteRefund(charge: Stripe.Charge, mode: QuotePaymentMode) {
+export async function reconcileQuoteRefund(event: Stripe.ChargeRefundedEvent, mode: QuotePaymentMode) {
+  const charge = event.data.object;
   const attempt = Number(charge.metadata.attempt);
-  if (charge.livemode !== (mode === "live") || charge.metadata.kind !== paymentKind(mode) || !charge.metadata.entryId ||
+  const liveMode = mode === "live";
+  if (charge.livemode !== liveMode || charge.metadata.kind !== paymentKind(mode) || !charge.metadata.entryId ||
     !charge.metadata.proposalId || !Number.isInteger(attempt) || attempt < 1 || charge.currency !== "usd" ||
-    charge.amount_refunded <= 0 || charge.amount_refunded > charge.amount) return;
-  await prisma.quoteInstallment.updateMany({
-    where: {id: charge.metadata.entryId, proposalId: charge.metadata.proposalId, liveMode: mode === "live",
-      attempt, amountCents: charge.amount, refundedCents: {lt: charge.amount_refunded}},
-    data: {refundedCents: charge.amount_refunded},
+    !Number.isSafeInteger(charge.amount_refunded) || charge.amount_refunded <= 0 || charge.amount_refunded > charge.amount) return;
+  const where = {id: charge.metadata.entryId, proposalId: charge.metadata.proposalId, liveMode,
+    attempt, amountCents: charge.amount, ...(liveMode ? {authorizedAt: {not: null}} : {})};
+  const prior = event.data.previous_attributes?.amount_refunded;
+  const occurredAt = providerDate(event.created);
+  await prisma.$transaction(async db => {
+    const entry = await db.quoteInstallment.findFirst({where, select: {id: true}});
+    if (!entry) return;
+    await db.quoteInstallment.updateMany({
+      where: {...where, refundedCents: {lt: charge.amount_refunded}},
+      data: {refundedCents: charge.amount_refunded},
+    });
+    if (occurredAt && Number.isSafeInteger(prior) && prior! >= 0 && prior! < charge.amount_refunded && event.id) {
+      await db.quoteRefundEvent.createMany({data: {installmentId: entry.id, providerEventId: event.id,
+        occurredAt, priorCents: prior!, cumulativeCents: charge.amount_refunded}, skipDuplicates: true});
+    }
   });
 }

@@ -147,7 +147,7 @@ function ForecastEditor({value, change}: {value: Forecast; change: (value: Forec
   </div>;
 }
 
-export function MeasurementEditor({value, change, config, estimate}: {estimate?:Extract<import("@/lib/engagementWorkspace").WorkspaceRecord,{kind:"estimate"}>; value: MeasurementPlanInput; change: (value: MeasurementPlanInput) => void; config: MeasurementConfig}) {
+export function MeasurementEditor({value, change, config, estimate, acceptedVersion}: {acceptedVersion?: number | null; estimate?:Extract<import("@/lib/engagementWorkspace").WorkspaceRecord,{kind:"estimate"}>; value: MeasurementPlanInput; change: (value: MeasurementPlanInput) => void; config: MeasurementConfig}) {
   return <div className="space-y-3">
     <div className={card}>
       <div className={formGrid}>
@@ -157,6 +157,26 @@ export function MeasurementEditor({value, change, config, estimate}: {estimate?:
         <TextField label="Business objectives" multiline value={value.objectives} onChange={objectives => change({...value, objectives})} />
       </div>
     </div>
+    {acceptedVersion && <section className={card}>
+      <h3 className="font-bold">Measurement plan amendment</h3>
+      {value.amendment && value.amendment.priorVersion === acceptedVersion ? <>
+        <p className="text-sm">This amendment succeeds version {acceptedVersion} beginning in its effective reporting month.</p>
+        <div className={formGrid}>
+          <TextField label="Effective reporting month" type="month" value={value.amendment.effectiveMonth}
+            onChange={effectiveMonth => change({...value, amendment: {...value.amendment!, effectiveMonth}})}/>
+          <TextField label="Client authorization date" type="date" value={value.amendment.authorizedOn}
+            onChange={authorizedOn => change({...value, amendment: {...value.amendment!, authorizedOn}})}/>
+          <TextField label="Private authorization reference" value={value.amendment.authorizationReference}
+            onChange={authorizationReference => change({...value, amendment: {...value.amendment!, authorizationReference}})}/>
+          <TextField label="Amendment rationale" value={value.amendment.reason}
+            onChange={reason => change({...value, amendment: {...value.amendment!, reason}})}/>
+        </div>
+      </> : <button className="btn-ghost" type="button" onClick={() => change({...value, amendment: {
+        priorVersion: acceptedVersion, effectiveMonth: "", authorizedOn: "", authorizationReference: "", reason: "",
+      }})}>Record authorized amendment to revision {acceptedVersion}</button>}
+      {value.amendment && <button className="btn-ghost" type="button" onClick={() =>
+        change({...value, amendment: undefined})}>Remove amendment authorization from draft</button>}
+    </section>}
     {value.metrics.map((row, index) => {
       const definition = config.registry.find(item => item.id === row.kpiId);
       const assign = (patch: Partial<Metric>) => change({...value, metrics: value.metrics.map((item, i) => i === index ? {...item, ...patch} : item)});

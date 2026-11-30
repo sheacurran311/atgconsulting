@@ -169,6 +169,8 @@ const metric = z.object({
   }
 });
 export const MeasurementPlan = z.object({
+  amendment: z.object({priorVersion: z.number().int().positive(), effectiveMonth: assessmentMonth,
+    authorizedOn: date, authorizationReference: note, reason: note}).strict().optional(),
   title, objectives: note, cadence: title, evaluationOn: date,
   registryVersion: z.literal(kpiRegistryVersion), calculationVersion: z.literal(1),
   metrics: z.array(metric).min(1).max(20),
@@ -181,3 +183,9 @@ export const MeasurementPlan = z.object({
   }
 });
 export type MeasurementPlanInput = z.infer<typeof MeasurementPlan>;
+
+export function clientMeasurementPlan(plan: MeasurementPlanInput) {
+  const {amendment, ...content} = plan;
+  return {...content, amendment: amendment && {...amendment, authorizationReference: ""},
+    metrics: plan.metrics.map(metric => ({...metric, evidence: ""}))};
+}

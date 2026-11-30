@@ -150,9 +150,9 @@ function quoteWebhook(mode: QuotePaymentMode) {
     catch {res.sendStatus(400); return;}
     if (event.livemode === (mode === "live")) {
       if (event.type === "checkout.session.completed" || event.type === "checkout.session.async_payment_succeeded") {
-        await reconcileQuoteSession(event.data.object, mode);
+        await reconcileQuoteSession(event.data.object, mode, event.created);
       }
-      if (event.type === "charge.refunded") await reconcileQuoteRefund(event.data.object, mode);
+      if (event.type === "charge.refunded") await reconcileQuoteRefund(event, mode);
     }
     res.sendStatus(200);
   };

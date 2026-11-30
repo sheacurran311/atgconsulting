@@ -2,14 +2,15 @@ import type { CatalogOptions } from "./SpecificationPicker";
 import WorkflowSpecifications from "./WorkflowSpecifications";
 import type { workflowSpecifications } from "../../../../api-server/src/lib/workflowSpecifications";
 import { EngagementSlaIncident, newSlaIncident, SlaCoverageEditor } from "./EngagementSlaIncident";
-import { EngagementFinancialEditor, newFinancialEntry } from "./EngagementFinancialEditor";
+import { EngagementFinancialEditor, newFinancialEntry, type FinancialSources } from "./EngagementFinancialEditor";
+import { SlaPerformance } from "../app/SlaPerformance";
 import { EngagementFinanceSummary } from "../app/EngagementFinanceSummary";
 import EngagementMilestones from "./EngagementMilestones";
 import EngagementGoogleSeo from "./EngagementGoogleSeo";
 import { useEffect, useState } from "react";
 import { Link } from "wouter";
 import { adminJson } from "@/lib/adminWork";
-import type { EstimateCatalog, FinancialSummary, MeasurementConfig, WorkspaceRecord, WorkspaceSource } from "@/lib/engagementWorkspace";
+import type { EstimateCatalog, FinancialSummary, MeasurementConfig, PublishedIncident, WorkspaceRecord, WorkspaceSource } from "@/lib/engagementWorkspace";
 import { card, SelectField, TextField } from "./EngagementFields";
 import { emptyEstimate, EngagementEstimateEditor } from "./EngagementEstimateEditor";
 import { AdvisoryEditor, ChangeOrderEditor, newChangeOrder, defaultAdvisory, defaultSla, newValueReport, SlaEditor, ValueEditor } from "./EngagementDeliveryEditors";
@@ -22,8 +23,8 @@ type Kind = WorkspaceRecord["kind"];
 type Intake = {id: string; status: string; createdAt: string; engagementId: string | null};
 type OpportunityOption = {reference:string;version:number;title:string;serviceId:string};
 type DocumentOption={id:string;title:string};
-type ReportPlan={version:number;metrics:import("@/lib/engagementWorkspace").MeasurementPlanInput["metrics"]};
-type Snapshot = {feeReconciliation?:import("@/lib/engagementWorkspace").FeeReconciliation;reportPlan?:ReportPlan|null;signedDocuments?:DocumentOption[];reviewedOpportunities?:OpportunityOption[];records: WorkspaceRecord[]; source: WorkspaceSource | null; contextVersion?: number; measurement?: MeasurementConfig; financialSummary?: FinancialSummary; executedSlaVersions?: number[]; latestSlaVersion?: number | null};
+type ReportPlan={version:number;effectiveMonth?: string;metrics:import("@/lib/engagementWorkspace").MeasurementPlanInput["metrics"]};
+type Snapshot = {financialSources?: FinancialSources; feeReconciliation?:import("@/lib/engagementWorkspace").FeeReconciliation;reportPlans?: ReportPlan[]; acceptedMeasurementVersion?: number | null; signedDocuments?:DocumentOption[];reviewedOpportunities?:OpportunityOption[];records: WorkspaceRecord[]; source: WorkspaceSource | null; contextVersion?: number; measurement?: MeasurementConfig; financialSummary?: FinancialSummary; executedSlaVersions?: number[]; latestSlaVersion?: number | null};
 const tabs = [{value: "readiness", label: "Readiness"}, {value: "opportunity", label: "Opportunities"}, {value: "measurement", label: "Value Measurement Plan"}, {value: "estimate", label: "Pricing"}, {value: "sla", label: "SLA"}, {value: "sla-incident", label: "SLA performance"}, {value: "value", label: "Monthly ROI"}, {value: "financial", label: "Financial evidence"}, {value: "advisory", label: "Fractional AI leadership"}, {value: "seo", label: "SEO and AEO"}, {value: "change", label: "Change orders"}] as const;
 const usesPeriod = (kind: Kind) => kind === "value" || kind === "advisory" || kind === "seo" || kind === "readiness";
 const usesKey = (kind: Kind) => usesPeriod(kind) || kind === "change" || kind === "opportunity" || kind === "financial" || kind === "sla-incident";
@@ -111,19 +112,23 @@ function Workspace({url, clientId, catalog, specifications}: {url: string; clien
         <button className="btn-ghost" type="button" key={item.period} onClick={() => kind === "change" ? setReference(item.period) : kind === "opportunity" ? setOpportunityRef(item.period) : kind === "financial" ? setFinancialRef(item.period) : kind === "sla-incident" ? setIncidentRef(item.period) : setPeriod(item.period)}>{item.period} · {item.status}</button>)}</div>
     </div>}
     {kind === "financial" && snapshot?.financialSummary && <section className={card}>
-      <h3 className="font-bold">Approved financial summary</h3><EngagementFinanceSummary summary={snapshot.financialSummary} reconciliation={snapshot.feeReconciliation} />
+      <h3 className="font-bold">Approved financial summary</h3>
+      {snapshot.feeReconciliation && <p className="text-sm">{snapshot.feeReconciliation.matchedRecords} matched evidence records ·
+        {" "}{snapshot.feeReconciliation.unmatchedManualRecords} independent manual payment records</p>}
+      <EngagementFinanceSummary summary={snapshot.financialSummary} reconciliation={snapshot.feeReconciliation} />
     </section>}
     {loading ? <p role="status">Loading workspace…</p> : error ? <p role="alert" className="text-red-600">{error} <button type="button" onClick={() => setReload(value => value + 1)} className="btn-ghost">Retry</button></p> :
       snapshot && (!usesKey(kind) || key) && <Editor key={kind + key} kind={kind} period={key} record={record} url={url} clientId={clientId} specifications={specifications} catalog={catalog}
-        reportPlan={snapshot.reportPlan} signedDocuments={snapshot.signedDocuments ?? []} estimateRecord={snapshot.records.find((item): item is Extract<WorkspaceRecord,{kind:"estimate"}> => item.kind==="estimate")} opportunities={snapshot.reviewedOpportunities ?? []} latestSlaVersion={snapshot.latestSlaVersion} executedSlas={snapshot.executedSlaVersions ?? []} config={snapshot.measurement} contextVersion={snapshot.contextVersion} source={snapshot.source} onRecord={next => setSnapshot(current => current && ({
+        financialSources={snapshot.financialSources} acceptedMeasurementVersion={snapshot.acceptedMeasurementVersion}
+        reportPlan={snapshot.reportPlans?.filter(plan => (plan.effectiveMonth ?? "") <= period).at(-1)} signedDocuments={snapshot.signedDocuments ?? []} estimateRecord={snapshot.records.find((item): item is Extract<WorkspaceRecord,{kind:"estimate"}> => item.kind==="estimate")} opportunities={snapshot.reviewedOpportunities ?? []} latestSlaVersion={snapshot.latestSlaVersion} executedSlas={snapshot.executedSlaVersions ?? []} config={snapshot.measurement} contextVersion={snapshot.contextVersion} source={snapshot.source} onRecord={next => setSnapshot(current => current && ({
           ...current, records: [next, ...current.records.filter(item => item.kind !== next.kind || item.period !== next.period)],
         }))} onSource={next => setSnapshot(current => current && ({...current, source: next}))}
         onReload={() => setReload(value => value + 1)} />}
   </>;
 }
 
-function Editor({reportPlan,signedDocuments,estimateRecord,opportunities,kind, period, record, source, url, clientId, catalog, specifications, config, contextVersion, executedSlas, latestSlaVersion, onRecord, onSource, onReload}: {
-  reportPlan?:ReportPlan|null; signedDocuments:DocumentOption[]; estimateRecord?:Extract<WorkspaceRecord,{kind:"estimate"}>; opportunities:OpportunityOption[]; kind: Kind; period: string; record: WorkspaceRecord | undefined; source: WorkspaceSource | null; url: string; clientId: string; specifications: CatalogOptions; catalog?: EstimateCatalog; config?: MeasurementConfig; contextVersion?: number; executedSlas: number[]; latestSlaVersion?: number | null;
+function Editor({financialSources, acceptedMeasurementVersion, reportPlan,signedDocuments,estimateRecord,opportunities,kind, period, record, source, url, clientId, catalog, specifications, config, contextVersion, executedSlas, latestSlaVersion, onRecord, onSource, onReload}: {
+  financialSources?: FinancialSources; acceptedMeasurementVersion?: number | null; reportPlan?:ReportPlan|null; signedDocuments:DocumentOption[]; estimateRecord?:Extract<WorkspaceRecord,{kind:"estimate"}>; opportunities:OpportunityOption[]; kind: Kind; period: string; record: WorkspaceRecord | undefined; source: WorkspaceSource | null; url: string; clientId: string; specifications: CatalogOptions; catalog?: EstimateCatalog; config?: MeasurementConfig; contextVersion?: number; executedSlas: number[]; latestSlaVersion?: number | null;
   onRecord: (value: WorkspaceRecord) => void; onSource: (value: WorkspaceSource | null) => void; onReload: () => void;
 }) {
   const [incident, setIncident] = useState(record?.kind === "sla-incident" ? record.content : () => newSlaIncident(period, executedSlas[0] ?? 0));
@@ -178,7 +183,7 @@ function Editor({reportPlan,signedDocuments,estimateRecord,opportunities,kind, p
       if (saved.kind === "seo") setSeo(saved.content);
       if (saved.kind === "change") setOrder(saved.content);
       onRecord(saved);
-      if (saved.kind === "financial" && saved.status === "published") onReload();
+      if ((saved.kind === "financial" || saved.kind === "measurement") && saved.status === "published") onReload();
       setHistory(undefined);
       setHistoryCursor(null);
       setMessage(saved.status === "draft" ? "Draft revision saved." : saved.status === "published" ? "Published to the client portal." : saved.status === "reviewed" ? "Opportunity review recorded internally." : "Signed agreement reference recorded.");
@@ -201,10 +206,10 @@ function Editor({reportPlan,signedDocuments,estimateRecord,opportunities,kind, p
       Business Context Profile {contextVersion ? "revision " + contextVersion : "awaiting review"}.
       {source?.source.fitCall && " Linked fit-call revision " + source.source.fitCall.revision + "."}
     </p>}
-    {kind === "financial" && <EngagementFinancialEditor entry={financial} onChange={setFinancial} existing={!!record} />}
+    {kind === "financial" && <EngagementFinancialEditor entry={financial} onChange={setFinancial} existing={!!record} sources={financialSources} />}
     {kind === "readiness" && config && <ReadinessEditor source={source?.source.fitCall} value={readiness} change={setReadiness} config={config} />}
     {kind === "opportunity" && config && <OpportunityEditor source={source?.source.fitCall} specifications={specifications} value={opportunity} change={setOpportunity} config={config} lockedService={!!record} />}
-    {kind === "measurement" && config && <MeasurementEditor estimate={estimateRecord} value={measurement} change={setMeasurement} config={config} />}
+    {kind === "measurement" && config && <MeasurementEditor acceptedVersion={acceptedMeasurementVersion} estimate={estimateRecord} value={measurement} change={setMeasurement} config={config} />}
     {kind === "estimate" && <EngagementEstimateEditor opportunities={opportunities} value={estimate} onChange={setEstimate} slaVersion={latestSlaVersion} source={source} specifications={specifications} catalog={catalog}
       saved={record?.kind === "estimate" ? record : undefined} busy={busy} dirty={dirty} copyQuote={installments => {
         void run(async () => {
@@ -220,7 +225,10 @@ function Editor({reportPlan,signedDocuments,estimateRecord,opportunities,kind, p
       <SlaEditor value={sla} onChange={setSla} />
       <SlaCoverageEditor calendar={sla.calendar} change={calendar => setSla({...sla, calendar})} />
     </>}
-    {kind === "sla-incident" && <EngagementSlaIncident value={incident} change={setIncident} versions={executedSlas} recorded={!!record} />}
+    {kind === "sla-incident" && <>
+      <AdminSlaPerformance url={url} revision={record?.version}/>
+      <EngagementSlaIncident value={incident} change={setIncident} versions={executedSlas} recorded={!!record} />
+    </>}
     {kind === "advisory" && <AdvisoryEditor value={advisory} onChange={next => setAdvisory({...next, period})} />}
     {kind === "seo" && <>
       <EngagementGoogleSeo clientId={clientId} onImport={(provider, baseline, current) => {
@@ -267,6 +275,21 @@ function Editor({reportPlan,signedDocuments,estimateRecord,opportunities,kind, p
           if (item.kind === "change") setOrder(item.content);
           setMessage("Revision " + item.version + " loaded into the editor for review.");
         }}>Load into editor</button>
+        {item.kind === "value" && item.status === "published" && <details className="my-2">
+          <summary className="cursor-pointer underline">View published report revision {item.version}</summary>
+          <EngagementRecord record={item}/>
+          {item.reviewedEvidence?.sources && <div className="my-2">
+            <h4 className="font-semibold">Internal source revisions</h4>
+            <ul className="list-disc pl-5">
+              {item.reviewedEvidence.sources.finance.map(source => <li key={source.reference}>{source.reference} · revision {source.version}</li>)}
+              {item.reviewedEvidence.sources.provider.map(source => <li key={source.installmentId}>
+                {source.installmentId} · received {source.receivedAt}{source.refundEventIds.length > 0 && " · Refund events " + source.refundEventIds.join(", ")}
+              </li>)}
+            </ul>
+          </div>}
+          <a className="underline" href={endpoint + "/" + item.period + "/" + item.version + "/print"}
+            target="_blank" rel="noopener noreferrer">Open print-ready report</a>
+        </details>}
       </li>)}</ol>}
       {historyCursor && <button type="button" className="btn-ghost" disabled={busy} onClick={() => loadHistory(historyCursor)}>Load older revisions</button>}
     </div>
@@ -281,4 +304,18 @@ function Editor({reportPlan,signedDocuments,estimateRecord,opportunities,kind, p
     </div>}
     {record && record.kind !== "estimate" && <details className={card}><summary className="cursor-pointer font-bold">Saved revision preview</summary><EngagementRecord record={record} /></details>}
   </div>;
+}
+
+function AdminSlaPerformance({url, revision}: {url: string; revision?: number}) {
+  const [incidents, setIncidents] = useState<PublishedIncident[]>([]);
+  const [error, setError] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    adminJson<{incidents: PublishedIncident[]}>(url + "/sla-incident/performance", {signal: controller.signal})
+      .then(data => {if (!controller.signal.aborted) setIncidents(data.incidents ?? []);})
+      .catch(() => {if (!controller.signal.aborted) setError(true);});
+    return () => controller.abort();
+  }, [url, revision]);
+  if (error) return <p role="alert" className="text-sm">Reviewed SLA performance could not be loaded.</p>;
+  return incidents.length ? <SlaPerformance incidents={incidents}/> : null;
 }

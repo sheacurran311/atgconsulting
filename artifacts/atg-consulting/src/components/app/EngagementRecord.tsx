@@ -1,3 +1,4 @@
+import { EngagementFinanceSummary } from "./EngagementFinanceSummary";
 import PrintableAgreement from "../PrintableAgreement";
 import type { ReactNode } from "react";
 import { usd, type WorkspaceRecord, type ValueReportInput } from "@/lib/engagementWorkspace";
@@ -12,7 +13,7 @@ const readinessLabels = {infrastructure: "Digital infrastructure", data: "Data r
 const valueText = (value: number | null) => value === null ? "Unavailable" : value.toLocaleString("en-US", {maximumFractionDigits: 2});
 type Evidence = ValueReportInput["kpis"][number]["observationEvidence"];
 function EvidenceNote({value}: {value: Evidence}) {
-  return value ? <>{value.classification} · {value.reference} · {value.capturedOn}<br />{value.method}</> : <>Unavailable</>;
+  return value ? <>{value.classification} · {value.capturedOn}{value.reference && " · " + value.reference}{value.method && <><br />{value.method}</>}</> : <>Unavailable</>;
 }
 
 export function EngagementRecord({record}: {record: Exclude<WorkspaceRecord, {kind: "estimate"}>}) {
@@ -67,6 +68,7 @@ export function EngagementRecord({record}: {record: Exclude<WorkspaceRecord, {ki
       <h3 className="font-bold">{content.title} · revision {record.version}</h3>
       <p className="whitespace-pre-line">{content.objectives}</p>
       <p>Reporting · {content.cadence} · First evaluation {content.evaluationOn}</p>
+      {content.amendment && <p>Amends revision {content.amendment.priorVersion} effective {content.amendment.effectiveMonth}. {content.amendment.reason}</p>}
       {content.metrics.map(row => {
         const definition = definitions.find(item => item.id === row.kpiId);
         return <section key={row.kpiId + row.workstream} className="rounded-lg border border-canvas-border p-3">
@@ -101,7 +103,7 @@ export function EngagementRecord({record}: {record: Exclude<WorkspaceRecord, {ki
     </article>;
   }
   if (record.kind === "value") {
-    const {content, calculation} = record;
+    const {content, calculation, reviewedEvidence} = record;
     return <article className="space-y-4 break-words">
       <h3 className="font-bold">Value realization · {content.period}</h3>
       <p className="whitespace-pre-line text-sm">{content.summary}</p>
@@ -118,27 +120,39 @@ export function EngagementRecord({record}: {record: Exclude<WorkspaceRecord, {ki
         <Fact label="Documented net cash benefit">{usd(calculation.netCashCents)}</Fact>
         <Fact label="Realized ROI">{calculation.actualRoiPercent === null ? "Unavailable" : valueText(calculation.actualRoiPercent) + "%"}</Fact>
       </dl>
-      {content.kpis.map((metric, index) => <section key={index} className="space-y-2 rounded-lg border border-canvas-border p-3 text-sm">
-        <h4 className="font-bold">{metric.name} · {metric.unit}</h4>
+      {reviewedEvidence?.cash && <section aria-label="Financial coverage at publication">
+        <EngagementFinanceSummary summary={reviewedEvidence.finance} reconciliation={reviewedEvidence.cash} />
+      </section>}
+      {content.kpis.map((metric, index) => {
+        const comparison = reviewedEvidence?.observations?.[index];
+        return <section key={index} className="space-y-2 rounded-lg border border-canvas-border p-3 text-sm">
+        <h4 className="font-bold">{metric.name} · {metric.unit}{(comparison?.basis ?? metric.sample?.basis) === "per-unit" && " per unit"}</h4>
         <dl className="grid gap-3 sm:grid-cols-2">
           <Fact label="Owner and desired direction">{metric.owner} · {metric.direction}</Fact>
-          <Fact label="Baseline">{valueText(metric.baseline)} · {metric.baselineStart} to {metric.baselineEnd}</Fact>
-          <Fact label="Projected and observed">{valueText(metric.projected)} projected · {valueText(metric.observed)} observed</Fact>
+          <Fact label="Baseline">{valueText(comparison ? comparison.baseline : metric.baseline)} · {metric.baselineStart} to {metric.baselineEnd}</Fact>
+          <Fact label="Projected and observed">{valueText(metric.projected)} projected · {valueText(comparison ? comparison.observed : metric.observed)} observed</Fact>
           <Fact label="Observation period">{metric.observationStart} to {metric.observationEnd}</Fact>
-          {record.reviewedEvidence?.observations?.[index] && <Fact label="Approved workstream comparison">
-            {record.reviewedEvidence.observations[index]!.label} · Plan v{record.reviewedEvidence.observations[index]!.version}<br/>
-            Variance from target {valueText(record.reviewedEvidence.observations[index]!.targetVariance)} ·
-            Variance from forecast {valueText(record.reviewedEvidence.observations[index]!.forecastVariance)}
+          {comparison && <Fact label="Approved workstream comparison">
+            {comparison.label} · Plan v{comparison.version}<br/>
+            Target {valueText(comparison.target)} · Variance from target {valueText(comparison.targetVariance)} ·
+            Variance from forecast {valueText(comparison.forecastVariance)}
           </Fact>}
-          <Fact label="Observed change">{valueText(calculation.observedChanges[index])}</Fact>
+          <Fact label="Observed change">{valueText(comparison ? comparison.baselineVariance : calculation.observedChanges[index])}</Fact>
           <Fact label="Attribution confidence">{metric.attribution}</Fact>
           <Fact label="Baseline evidence"><EvidenceNote value={metric.baselineEvidence} /></Fact>
           <Fact label="Observation evidence"><EvidenceNote value={metric.observationEvidence} /></Fact>
           <Fact label="Dependencies and attribution rationale">{metric.dependencies}</Fact>
         </dl>
-      </section>)}
+      </section>;})}
+      {reviewedEvidence?.forecasts && <section className="space-y-2 text-sm">
+        <h4 className="font-semibold">Forecasts in the reviewed measurement plan</h4>
+        <dl className="grid gap-2 sm:grid-cols-3">{Object.entries(reviewedEvidence.forecasts).map(([name, forecast]) =>
+          <Fact key={name} label={name[0]!.toUpperCase() + name.slice(1)}>
+            {valueText(forecast.capacityHours)} hours/month · {usd(forecast.monthlyBenefitCents)} projected monthly benefit
+          </Fact>)}</dl>
+      </section>}
       <dl className="space-y-3 text-sm">
-        {content.realized.map(item => <Fact key={item.evidence.reference} label={item.label}>{usd(item.amountCents)} · <EvidenceNote value={item.evidence} /></Fact>)}
+        {content.realized.map((item, index) => <Fact key={index} label={item.label}>{usd(item.amountCents)} · <EvidenceNote value={item.evidence} /></Fact>)}
         {content.actualCostEvidence && <Fact label="Actual cost evidence"><EvidenceNote value={content.actualCostEvidence} /></Fact>}
         <Fact label="Limitations and assumptions">{content.limitations}</Fact>
         {content.sections && <>
@@ -147,7 +161,17 @@ export function EngagementRecord({record}: {record: Exclude<WorkspaceRecord, {ki
           <Fact label="Strategic roadmap">{content.sections.roadmap}</Fact>
           <Fact label="Evidence and methodology">{content.sections.methodology}</Fact>
         </>}
-        {!!record.reviewedEvidence?.incidents.length && <Fact label="Reviewed SLA incidents">{record.reviewedEvidence.incidents.map(item => item.reference).join(", ")}</Fact>}
+        {reviewedEvidence?.readiness && <Fact label="Readiness at publication">
+          {([["Original", reviewedEvidence.readiness.baseline], ["Current", reviewedEvidence.readiness.current]] as const).map(([label, row]) =>
+            <div key={label}>{label} · {row.period} revision {row.version} · {valueText(row.score)} · {row.coverage}/6 dimensions</div>)}
+        </Fact>}
+        {!!reviewedEvidence?.incidents.length && <Fact label="Reviewed SLA incidents">
+          <ul className="list-disc pl-5">{reviewedEvidence.incidents.map(item => <li key={item.reference}>
+            {item.reference} · incident revision {item.version}{item.slaVersion && " · executed SLA revision " + item.slaVersion}
+            {item.timing && <> · {valueText(item.timing.elapsedCoveredMinutes)} covered minutes as of {item.timing.asOf}
+              {" · Response " + item.timing.responseStatus + " · Restoration " + item.timing.restorationStatus}</>}
+          </li>)}</ul>
+        </Fact>}
         {!!record.reviewedEvidence?.finance.investmentRecords && <Fact label="Cumulative ROI at report publication">
           {record.reviewedEvidence.finance.roiPercent === null ? "Insufficient evidence" : valueText(record.reviewedEvidence.finance.roiPercent) + "%"}
         </Fact>}

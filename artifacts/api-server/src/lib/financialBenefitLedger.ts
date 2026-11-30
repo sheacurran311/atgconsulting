@@ -1,3 +1,4 @@
+import type { FeePeriod } from "./feeReconciliation";
 import { z } from "zod";
 import { assessmentMonth, assessmentReference } from "./engagementMeasurement";
 
@@ -5,7 +6,7 @@ const name = z.string().trim().min(1).max(200);
 const note = z.string().trim().min(1).max(1500);
 const cents = z.number().int().min(-1_000_000_000).max(1_000_000_000);
 const date = z.string().date();
-export const financialCategories = ["engagement-payment", "operating-expense", "expense-reduction", "incremental-revenue"] as const;
+export const financialCategories = ["engagement-payment", "engagement-invoice", "operating-expense", "expense-reduction", "incremental-revenue"] as const;
 export const FinancialEntry = z.object({
   reference: assessmentReference,
   title: name,
@@ -19,7 +20,10 @@ export const FinancialEntry = z.object({
   attributionMethod: note,
   attributionConfidence: z.enum(["low", "medium", "high"]),
   comparability: note,
-  paymentLink:name.optional(),
+  paymentLink: name.optional(),
+  paymentInvoice: assessmentReference.optional(),
+  eventOn: date.optional(),
+  reversalOf: assessmentReference.optional(),
   sourceSystem: name,
   sourceAccount: name.optional(),
   sourceRecord: name,
@@ -31,7 +35,15 @@ export const FinancialEntry = z.object({
   adjustmentReason: z.string().trim().max(1500),
 }).strict().superRefine((entry, ctx) => {
   const issue = (message: string) => ctx.addIssue({code: "custom", message});
-  const cost = entry.category === "engagement-payment" || entry.category === "operating-expense";
+  const cost = ["engagement-payment", "engagement-invoice", "operating-expense"].includes(entry.category);
+  if (entry.eventOn && !entry.eventOn.startsWith(entry.financialPeriod)) issue("Event date must be in the financial period.");
+  if (entry.paymentInvoice && (entry.category !== "engagement-payment" || entry.paymentLink)) {
+    issue("Apply manual cash to one reviewed manual invoice, or match it to a provider payment.");
+  }
+  if (entry.category === "engagement-invoice" && entry.grossCents < 0) issue("Enter the revised nonnegative invoice amount.");
+  if (entry.reversalOf && (entry.reversalOf === entry.reference || entry.grossCents >= 0 || !entry.adjustmentReason)) {
+    issue("Link an adjustment to the original event and document the reason for reversal.");
+  }
   const net = entry.grossCents - entry.incrementalCents;
   if (cost && (entry.incrementalCents !== 0 || entry.attributableCents !== entry.grossCents)) {
     issue("Record actual paid investment or expenses at their documented amount without applying an attribution rate.");
@@ -68,16 +80,26 @@ export function sharesFinancialSource(first: FinancialEntryInput, second: Financ
   return financialEvidenceReferences(first).some(reference => references.includes(reference));
 }
 
-export function sumFinancialLedger(entries: FinancialEntryInput[]) {
+export function sumFinancialLedger(entries: FinancialEntryInput[], feePeriods?: FeePeriod[], unallocatedRefundCents = 0) {
   const latestByReference = new Map(entries.map(entry => [entry.reference, entry]));
   const periods = new Map<string, ReturnType<typeof blankTotals>>();
   const totals = blankTotals();
   for (const entry of latestByReference.values()) {
+    if (entry.category === "engagement-invoice" || (feePeriods && entry.category === "engagement-payment")) continue;
     const perPeriod = periods.get(entry.financialPeriod) ?? blankTotals();
     include(totals, entry);
     include(perPeriod, entry);
     periods.set(entry.financialPeriod, perPeriod);
   }
+  for (const row of feePeriods ?? []) {
+    const perPeriod = periods.get(row.period) ?? blankTotals();
+    perPeriod.feesPaidCents += row.netCents;
+    perPeriod.investmentRecords += row.records;
+    totals.feesPaidCents += row.netCents;
+    totals.investmentRecords += row.records;
+    periods.set(row.period, perPeriod);
+  }
+  totals.feesPaidCents -= unallocatedRefundCents;
   return {
     rows: [...periods.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([period, totals]) => ({period, ...finish(totals)})),
     ...finish(totals),

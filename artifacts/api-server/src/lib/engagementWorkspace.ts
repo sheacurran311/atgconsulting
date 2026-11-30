@@ -131,7 +131,7 @@ const evidence = z.object({
 
 const kpi = z.object({
   planMetric:z.object({version:z.number().int().positive(),kpiId:name,workstreamId:z.string().uuid()}).strict().optional(),
-  sample:z.object({count:z.number().int().nonnegative(),denominator:z.number().finite().positive().nullable(),basis:z.enum(["reported","per-unit"]),
+  sample:z.object({count:z.number().int().nonnegative(),denominator:z.number().finite().nonnegative().nullable(),basis:z.enum(["reported","per-unit"]),
     reviewedOn:date,workload:text,method:text}).strict().optional(),
   name, unit: z.enum(["hours", "count", "score", "percent", "USD", "minutes"]), direction: z.enum(["increase", "decrease"]),
   owner: name, baseline: z.number().finite().min(-1e9).max(1e9).nullable(), baselineStart: date, baselineEnd: date,
