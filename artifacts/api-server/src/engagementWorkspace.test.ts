@@ -7,6 +7,13 @@ import { prisma } from "./lib/db";
 import type { AuthedRequest } from "./lib/auth";
 import { EstimateInput, ValueReportInput, priceEngagement, quoteFromEstimate, summarizeValue } from "./lib/engagementWorkspace";
 import { createEngagementWorkspaceRouter } from "./routes/engagementWorkspace";
+import { createProposalApprovalRouter } from "./routes/discovery";
+import { createPortalRouter } from "./routes/portal";
+import { createStatementRouter } from "./routes/statementsOfWork";
+import { createDeliveryMilestonesRouter } from "./routes/deliveryMilestones";
+import { emptyBusinessContext } from "./lib/businessContext";
+import { kpiRegistry } from "./lib/engagementMeasurement";
+
 
 const line = {
   label: "Workflow setup", serviceId: "workflow-engineering", quantity: 2, complexity: "medium",
@@ -212,7 +219,7 @@ for(const journey of [
   {name:"combined",services:["digital-transformation","workflow-engineering"],term:"combined"},
   {name:"fractional",services:["fractional-ai-leadership"],term:"monthly"},
 ]){
-  test(journey.name+" discovery, estimate and measurement retain service-specific workstream identity",{
+  test(journey.name+" journey retains service-specific scope through accepted delivery and reporting",{
     skip:!process.env.ATG_INTEGRATION_DATABASE_URL
   },async()=>{
     process.env.DATABASE_URL=process.env.ATG_INTEGRATION_DATABASE_URL;
@@ -221,11 +228,24 @@ for(const journey of [
     const user=await prisma.user.create({data:{email:randomUUID()+"@example.invalid",client:{create:{}}},include:{client:true}});
     const clientId=user.client!.id;
     const intake=await prisma.discoveryIntake.create({data:{clientId,consentGiven:true,expiresAt:new Date("2030-01-01")}});
-    const auth:RequestHandler=(req,_res,next)=>{(req as AuthedRequest).atgUser={id:user.id,role:"ADMIN",isImpersonating:false,clientId} as AuthedRequest["atgUser"];next();};
-    const api=request(express().use(express.json(),createEngagementWorkspaceRouter([auth],[auth])));
+    const auth: RequestHandler = (req, _res, next) => {
+      const role = req.get("x-fixture-role") === "client" ? "CLIENT" : "ADMIN";
+      (req as AuthedRequest).atgUser = {id: user.id, role, isImpersonating: false, clientId} as AuthedRequest["atgUser"];
+      next();
+    };
+    const api = request(express().use(express.json(), createEngagementWorkspaceRouter([auth], [auth]),
+      createProposalApprovalRouter(auth), createPortalRouter(auth), createStatementRouter([auth]), createDeliveryMilestonesRouter([auth])));
+    const scope = {clientId, workspace: intake.id};
+    const client = {"x-fixture-role": "client"};
+    const discovery = "/admin/discovery/" + intake.id;
     const base="/admin/clients/"+clientId+"/engagement-workspace/"+intake.id;
     const put=(kind:string,content:unknown)=>api.put(base+"/"+kind).send({expectedVersion:0,content});
     try{
+      const fit = await prisma.fitCallOutcome.create({data: {discoveryIntakeId: intake.id, status: "completed",
+        snapshots: {create: {revision: 1, answersJson: "{}", status: "completed", recordedAt: new Date()}}}});
+      await prisma.businessContextVersion.create({data: {clientId, version: 1, actorUserId: user.id,
+        content: JSON.stringify({...emptyBusinessContext(clientId), decisionOwner: "Client", accessReview: "confirmed",
+          dataReview: "confirmed", humanOversight: "confirmed", regulatedReview: "not-applicable"})}});
       const workstreams=[];
       for(const [i,serviceId] of journey.services.entries()){
         const spec=workflowSpecifications.find(spec=>spec.serviceId===serviceId)!;
@@ -233,22 +253,83 @@ for(const journey of [
         const score={score:2,evidence:"Reviewed synthetic baseline"};
         const reference="OP-"+(i+1);
         const specification={id:spec.id,version:1};
-        await put("opportunity",{reference,title:spec.title,specification,scores:{serviceId,impact:score,roi:score,feasibility:score,urgency:score,confidence:score},
+        await put("opportunity",{sourceFitCall: {id: fit.id, revision: 1},reference,title:spec.title,specification,scores:{serviceId,impact:score,roi:score,feasibility:score,urgency:score,confidence:score},
           validatedFacts:"Source owner reviewed the volume",assumptions:"",missingInformation:"",recommendation:"Confirm scoped pilot",adjustmentReason:""}).expect(201);
         await api.post(base+"/opportunity/publish").send({period:reference,expectedVersion:1}).expect(201);
         workstreams.push({...line,label:spec.title,serviceId,specification,opportunity:{reference,version:2},advisory:0,monthlyFeeCents:journey.term==="project"?null:10000});
       }
       const saved=await put("estimate",{input:{...estimate,engagement:journey.term,months:18,workstreams},formulaVersion:1,source:null}).expect(201);
-      const metrics=saved.body.content.input.workstreams.map((row:{label:string;workstreamId:string;specification:{id:string}})=>({
-        kpiId:workflowSpecifications.find(s=>s.id===row.specification.id)!.kpi,estimateWorkstream:{id:row.workstreamId,version:1},
+      const metrics = EstimateInput.parse(saved.body.content.input).workstreams.map(row => ({
+        kpiId: workflowSpecifications.find(spec => spec.id === row.specification!.id)!.kpi,
+        estimateWorkstream: {id: row.workstreamId!, version: 1},
         workstream:row.label,owner:"Operations",source:"Reviewed records",evidence:"Redacted export",comparableWorkload:"Monthly cases",
-        baseline:null,target:4,baselineStart:"2026-10-01",baselineEnd:"2026-10-31",collectionPlan:"Sample next month",
-        evidenceClass:"Not yet measurable",attribution:"Track scope changes",limitations:"Small sample",dependencies:""}));
+        baseline:8,target:4,baselineStart:"2026-10-01",baselineEnd:"2026-10-30",collectionPlan:"Sample next month",
+        evidenceClass:"System verified",attribution:"Track scope changes",limitations:"Small sample",dependencies:""}));
       const plan={title:"Measurement",objectives:"Observe service outcomes",cadence:"Monthly",evaluationOn:"2026-12-01",registryVersion:1,calculationVersion:1,metrics,forecast:null};
       await put("measurement",{...plan,metrics:[{...metrics[0],estimateWorkstream:{id:randomUUID(),version:1}}]}).expect(409);
       await put("measurement",plan).expect(201);
       await api.post(base+"/measurement/publish").send({expectedVersion:1,period:""}).expect(201);
+
+
+      const proposal = await prisma.discoveryProposal.create({data: {discoveryIntakeId: intake.id, fitCallRevision: 1,
+        scope: "Scoped " + journey.name + " fixture",
+        milestones: JSON.stringify(workstreams.map(row => ({label: row.label, description: "Verify approved implementation"}))),
+        acceptanceClause: "I am authorized to accept the scoped work."}});
+      const amount = (journey.services.length * (journey.term === "project" ? 1000 : 4600)).toFixed(2);
+      await api.post(base + "/estimate/copy-quote").send({expectedVersion: 1, expectedProposalUpdatedAt: proposal.updatedAt.toISOString(),
+        installments: [{label: "Agreed invoice", amount}]}).expect(200);
+      const priced = await prisma.discoveryProposal.findUniqueOrThrow({where: {id: proposal.id}});
+      const milestoneLinks = metrics.map((metric, index) => ({sequence: index + 1, estimateVersion: 1, workstreamId: metric.estimateWorkstream.id}));
+      const selection = {expectedUpdatedAt: priced.updatedAt.toISOString(), additionalHourlyCents: 10000, measurementVersion: 2,
+        slaVersion: null, opportunityRefs: workstreams.map(row => row.opportunity), milestoneLinks};
+      await api.post(discovery + "/proposal/approve").send({...selection, measurementVersion: 1}).expect(409);
+      const approved = (await api.post(discovery + "/proposal/approve").send(selection).expect(200)).body.proposal;
+      const proposalRead = (await api.get("/portal/proposal").set(client).expect(200)).body.proposal;
+      assert.equal(proposalRead.commercialTerms.measurement.content.title, plan.title);
+      assert.doesNotMatch(JSON.stringify(proposalRead), /internalHourlyCents|estimateVersion/);
+      await api.post("/portal/proposal/accept").set(client).send({proposalId: proposal.id, approvedAt: approved.approvedAt,
+        bindingDigest: proposalRead.commercialTerms.digest}).expect(200);
+
+      const sow = discovery + "/statement-of-work";
+      await api.post(sow).send({expectedVersion: 0, change: {action: "draft", terms: "Manual invoice after written acceptance"}}).expect(201);
+      await api.post(sow).send({expectedVersion: 1, change: {action: "review"}}).expect(201);
+      await api.post(sow).send({expectedVersion: 2, change: {action: "approve"}}).expect(201);
+      const agreement = await prisma.document.create({data: {clientId, title: "Synthetic signed reference", storageKey: "fixture-only",
+        mime: "application/pdf", size: 42, contentSha256: "a".repeat(64)}});
+      const executed = (await api.post(sow).send({expectedVersion: 3, change: {action: "execute", documentId: agreement.id,
+        retention: "Fixture restricted custody"}}).expect(201)).body;
+      assert.equal(executed.status, "executed");
+      const executedClient = (await api.get("/portal/proposal").set(client).expect(200)).body.proposal.statementOfWork;
+      assert.deepEqual(executedClient.content.execution, {documentId: agreement.id, approvedVersion: 3});
+      assert.doesNotMatch(JSON.stringify(executedClient), /estimateVersion|bindingDigest|Fixture restricted custody|sha256|retention/i);
+
+
+      const consultation = await prisma.consultation.create({data: {clientId, title: "Review accepted milestones"}});
+      const delivery = "/admin/clients/" + clientId + "/discovery/" + intake.id + "/delivery/";
+      for (const [index, row] of workstreams.entries()) {
+        const assigned = (await api.put(delivery + (index + 1)).send({consultationId: consultation.id, owner: "ADMIN",
+          dueAt: "2026-11-07", clientVisible: true, done: true, evidenceReference: "private-journey-source",
+          expectedUpdatedAt: null}).expect(200)).body;
+        assert.equal(assigned.specificationId, row.specification.id);
+      }
+      const report = {...value, kpis: metrics.map(metric => {
+        const definition = kpiRegistry.find(row => row.id === metric.kpiId)!;
+        return {...value.kpis[0], name: definition.name, direction: definition.direction,
+          unit: definition.unit === "%" ? "percent" : definition.unit, baselineStart: metric.baselineStart, baselineEnd: metric.baselineEnd,
+          observationStart: "2026-11-01", observationEnd: "2026-11-30", planMetric: {version: 2, kpiId: metric.kpiId, workstreamId: metric.estimateWorkstream.id}};
+      })};
+      await put("value", report).expect(201);
+      await api.post(base + "/value/publish").send({expectedVersion: 1, period: report.period}).expect(201);
+      const reportPath = "/client/engagement-workspace/" + scope.workspace + "/value/" + report.period + "/2";
+      const customerReport = (await api.get(reportPath).set(client).expect(200)).body;
+      assert.equal(customerReport.content.summary, report.summary);
+      assert.equal(customerReport.reviewedEvidence.measurementVersion, 2);
+      assert.equal(customerReport.reviewedEvidence.observations.length, metrics.length);
+      assert.doesNotMatch(JSON.stringify(customerReport), /private-journey-source|internalHourlyCents|fixture-only/);
+      assert.match((await api.get(reportPath + "/print").set(client).expect(200)).text, /Documented outcome/);
     }finally{
+      await prisma.document.deleteMany({where: {clientId}});
+      await prisma.discoveryProposal.deleteMany({where: {discoveryIntakeId: intake.id}});
       await prisma.discoveryIntake.delete({where:{id:intake.id}});
       await prisma.user.delete({where:{id:user.id}});
       await prisma.$disconnect();

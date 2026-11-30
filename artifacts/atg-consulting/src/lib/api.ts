@@ -599,7 +599,7 @@ export interface PortalStatus {
 export type StatementRevision = {version:number;status:string;content:{
   scope:string;terms:string;acceptance:string;milestones:{title:string;deliverable:string}[];
   workstreams:{label:string;amount:string}[];installments:{label:string;amount:string}[];
-  additionalHourlyCents:number;amends:number|null;execution?:{documentId:string;sha256:string;approvedVersion:number;retention:string};
+  additionalHourlyCents:number;amends:number|null;execution?:{documentId:string;approvedVersion:number};
 }};
 export interface ClientProposal {
   statementsOfWork?:StatementRevision[];

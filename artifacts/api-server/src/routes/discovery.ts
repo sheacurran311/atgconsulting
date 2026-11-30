@@ -32,7 +32,7 @@ import { quoteSchema, reviewedInvestment, savedQuote } from "../lib/customQuote"
  *   - Honeypot field on submit
  */
 
-import { Router } from "express";
+import { Router, type RequestHandler } from "express";
 import { notifyShea, sendAssessmentReport } from "../lib/email";
 import { reportEmailText } from "../lib/reportDelivery";
 import { ReportDraftSchema } from "../lib/reportDraft";
@@ -1138,7 +1138,9 @@ router.get("/admin/discovery/:id/proposal/binding-options", withUser, requireAdm
 });
 
 // Admin: approve proposal
-router.post("/admin/discovery/:id/proposal/approve", withUser, requireAdmin, async (req, res) => {
+export function createProposalApprovalRouter(resolve: RequestHandler = withUser) {
+const approval = Router();
+approval.post("/admin/discovery/:id/proposal/approve", resolve, requireAdmin, async (req, res) => {
   const actor = (req as AuthedRequest).atgUser!;
   if (actor.isImpersonating) { res.sendStatus(403); return; }
   const selection = ContractSelection.safeParse(req.body);
@@ -1239,6 +1241,10 @@ router.post("/admin/discovery/:id/proposal/approve", withUser, requireAdmin, asy
   });
   res.json({ ok: true, proposal: outcome });
 });
+
+return approval;
+}
+router.use(createProposalApprovalRouter());
 
 // Internal delivery contract is created only from an approved proposal snapshot.
 router.get("/admin/discovery/:id/delivery-contract", withUser, requireAdmin, async(req,res)=>{

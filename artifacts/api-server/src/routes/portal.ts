@@ -145,7 +145,13 @@ router.get("/portal/proposal", resolve, requireAuth, async (req, res) => {
   const scope = {clientId: user.clientId, workspace: proposal.discoveryIntakeId};
   const binding = await contractBindingFor(prisma, scope, proposal.id);
   const statements=await prisma.engagementRevision.findMany({where:{...scope,kind:"sow",period:"",status:{in:["approved","executed"]}},orderBy:{version:"desc"}});
-  const statementRevisions=statements.map(row=>({version:row.version,status:row.status,content:JSON.parse(row.content)}));
+  const statementRevisions = statements.map(row => {
+    const {scope, terms, acceptance, milestones, workstreams, installments, additionalHourlyCents, amends, changeOrders, execution} = JSON.parse(row.content);
+    return {version: row.version, status: row.status, content: {
+      scope, terms, acceptance, milestones, workstreams, installments, additionalHourlyCents, amends, changeOrders,
+      execution: execution && {documentId: execution.documentId, approvedVersion: execution.approvedVersion},
+    }};
+  });
   const commercialTerms = binding ? await (async () => {
     const [measurement, sla] = await Promise.all([
       prisma.engagementRevision.findFirstOrThrow({where: {...scope, kind: "measurement", period: "", version: binding.measurementVersion, status: "published"}}),

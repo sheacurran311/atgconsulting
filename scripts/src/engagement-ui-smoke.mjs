@@ -34,7 +34,7 @@ const bundle = await build({
       import { ProspectFunnel } from "./src/components/admin/ProspectFunnel";
       import OwnerMetrics from "./src/components/admin/OwnerMetrics";
       import OperatingGuide from "./src/components/app/OperatingGuide";
-      import Demo from "./src/components/sections/WorkflowDemonstration";
+      import HomePage from "./src/pages/home";
       import { TransformationPage } from "./src/pages/transformation";
       createRoot(document.getElementById("root")).render(<Router><Switch>
         <Route path="/admin/clients/:id/:tab?" component={Clients}/>
@@ -42,7 +42,7 @@ const bundle = await build({
         <Route path="/admin/today" component={OwnerMetrics}/>
         <Route path="/app/operations" component={OperatingGuide}/>
         <Route path="/app/reports" component={Reports}/>
-        <Route path="/demo" component={Demo}/>
+        <Route path="/" component={HomePage}/>
         <Route path="/seo-aeo"><TransformationPage path="/seo-aeo"/></Route>
       </Switch></Router>);
     `,
@@ -331,14 +331,21 @@ try {
       continue;
     }
     const viewPublicDemos = async () => {
-      await page.goto("https://fixture.example.invalid/demo");
+      await page.goto("https://fixture.example.invalid/");
+      assert.equal(await page.getByRole("link", {name: "Browse all practical guides"}).getAttribute("href"), "/guides");
+      assert.equal(await page.getByRole("link", {name: "Explore the founder portfolio"}).getAttribute("href"), "/portfolio");
+      await page.getByText(/Transparent, negotiated project quote/).waitFor();
+      const faq = page.getByRole("button", {name: "Can you help individuals and households?"});
+      await faq.click();
+      assert.equal(await faq.getAttribute("aria-expanded"), "true");
+      await page.getByText(/The assessment can begin with a personal goal/).waitFor();
       await page.getByRole("button", {name: "After", exact: true}).click();
       await page.getByRole("button", {name: "Approve sample follow-up"}).click();
       await page.getByText("Sample follow-up approved for the queue.").waitFor();
       await page.getByLabel("Sample request").selectOption("urgent");
       await page.getByText("Route to the staffed phone line.").waitFor();
       await noOverflow();
-      if (evidenceDir) await page.screenshot({path: path.join(evidenceDir, "workflow-demo-" + viewport.width + ".png"), fullPage: true});
+      if (evidenceDir) await page.screenshot({path: path.join(evidenceDir, "workflow-demo-" + viewport.width + ".png"), fullPage: false});
       await page.goto("https://fixture.example.invalid/seo-aeo");
       await page.getByRole("heading", {name: "SEO and answer engine optimization", exact: true}).waitFor();
       await page.getByText("120 Google Search clicks", {exact: true}).waitFor();
