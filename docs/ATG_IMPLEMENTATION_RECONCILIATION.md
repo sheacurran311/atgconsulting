@@ -6,7 +6,7 @@ P0 passed. See the [baseline checkpoint](qa/checkpoints/P0.md).
 
 P1 passed on `cbafbf3`. [P1 checkpoint](qa/checkpoints/P1.md). The [P2 checkpoint](qa/checkpoints/P2.md) records discovery, measurement links, negotiated terms, signed custody and agreement lifecycle evidence.
 
-P3 checkpoint `f853348` verifies portions of R3-03/04/05 and W16/W22/W23/W24. The PostgreSQL fixture covers an amended accepted measurement plan, different sample windows, matched provider/manual cash, a later refund, SLA timing across two periods, and reopening the original report through the admin, client and print routes. The [P3 checkpoint](qa/checkpoints/P3.md) records source paths, exact evidence and remaining product work, including review and costing coverage. Earlier passed phase evidence remains in the [ledger](qa/ATG_R4_PHASE_EXECUTION_LEDGER.md).
+P3 gate candidate `1e22c77` has local evidence for R3-03/04/05 and W16/W22/W23/W24. The PostgreSQL fixture covers an amended accepted measurement plan, different sample windows, matched provider/manual cash, a later refund, SLA timing across two periods, and reopening the original report through the admin, client and print routes. The [P3 checkpoint](qa/checkpoints/P3.md) records source paths, exact evidence and qualifying CI still pending. Source-backed manual invoices, reversals and delivery costs are part of the same fixture. Client output excludes internal cost, margin and private source references. Earlier passed phase evidence remains in the [ledger](qa/ATG_R4_PHASE_EXECUTION_LEDGER.md).
 
 # ATG Consulting implementation reconciliation
 

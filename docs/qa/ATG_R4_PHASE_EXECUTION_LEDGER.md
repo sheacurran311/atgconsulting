@@ -7,7 +7,7 @@ Starting R3 head: 058acf3fce082f4c1531e5f286ef61eeea7458f3. Main after PR80: 61d
 | P0 | PRODUCT_GATE_PASSED | All three tasks verified locally and in CI at 51091b8. See [P0 checkpoint](checkpoints/P0.md). |
 | P1 | PRODUCT_GATE_PASSED | [P1 checkpoint](checkpoints/P1.md), 287 API tests and both browser suites passed. |
 | P2 | PRODUCT_GATE_PASSED | [P2 checkpoint](checkpoints/P2.md) |
-| P3 | IN_PROGRESS | Application checkpoint `f853348`. Nine selected API checks and three-width report history passed. See [P3 checkpoint](checkpoints/P3.md). |
+| P3 | IN_PROGRESS | Gate application candidate `1e22c77`. Focused application verification passed. Qualifying CI pending. See [P3 checkpoint](checkpoints/P3.md). |
 | P4 | OPEN | Complete R3-07/08 |
 | P5 | OPEN | Complete R3-09 |
 | P6 | OPEN | Complete R3-10/11/12 |
@@ -33,6 +33,6 @@ Phase; starting SHA; ending SHA; passed criteria; outstanding product tasks; tes
 
 ### P3 working checkpoint
 
-The startup base was verified at `535acf5` with 295 API tests, zero failures and zero skips. The `fab55d0` documentation-only head has equivalent green evidence. See the [P3 checkpoint](checkpoints/P3.md) for the exact application SHA, reviewed report evidence, schema replay and remaining acceptance criteria. P3-01, P3-02 and P3-03 have locally verified slices. The P3 product gate remains open.
+The startup base was verified at `535acf5` with 295 API tests, zero failures and zero skips. The `fab55d0` documentation-only head has equivalent green evidence. See the [P3 checkpoint](checkpoints/P3.md) for the exact application SHA, reviewed report evidence, schema replay and remaining acceptance criteria. P3-01, P3-02 and P3-03 have locally verified workflow evidence. The gate awaits qualifying CI.
 
-Next: complete the saved manual invoice, partial payment, reversal and coverage workflow under P3-02, including source drilldown and private actual cost/margin. Resolve remaining delivery and reporting criteria before advancing. Reuse qualifying GitHub Actions evidence from the candidate application tree under the [test execution rules](ATG_R4_PHASE_GATED_IMPLEMENTATION.md#test-execution-and-evidence-reuse).
+Next: inspect automatic CI and screenshot evidence for candidate `1e22c77`. The interim failure was isolated to the generated schema transform in job 141555737318. Its fix passed the local four-migration replay and zero drift. On green candidate CI, close P3 with the job link and begin P4-01 at Guided/DIFY activation. Reuse evidence per the [test execution rules](ATG_R4_PHASE_GATED_IMPLEMENTATION.md#test-execution-and-evidence-reuse).
