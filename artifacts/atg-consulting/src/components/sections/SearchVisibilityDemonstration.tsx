@@ -9,21 +9,23 @@ export default function SearchVisibilityDemonstration() {
   const [view, setView] = useState<keyof typeof examples>("baseline");
   const [comparable, setComparable] = useState(true);
   const evidence = examples[view];
-  return <section className="mx-auto mb-16 max-w-wide px-4 sm:px-6 lg:px-8" aria-labelledby="search-scenario">
-    <div className="space-y-5 rounded-2xl border border-canvas-border bg-canvas-1 p-5 sm:p-8">
-      <h2 id="search-scenario" className="text-2xl font-extrabold">Follow an inquiry from search to the service team</h2>
-      <p>Compare two illustrative 28-day windows after a local service business publishes clearer service and location pages.</p>
+  return <section className="marketing-shell mb-12 sm:mb-16" aria-labelledby="search-scenario">
+    <div className="space-y-5 rounded-xl border border-canvas-border bg-canvas-1 p-4 sm:p-8">
+      <h2 id="search-scenario" className="section-heading max-w-[24ch]">Follow an inquiry from search to the service team</h2>
+      <p className="marketing-search-copy">Compare two illustrative 28-day windows after a local service business publishes clearer service and location pages.</p>
       <div className="flex flex-wrap gap-2">
-        <button type="button" className={view === "baseline" ? "btn-primary" : "btn-ghost"} aria-pressed={view === "baseline"}
+        <button type="button" className={view === "baseline" ? "btn-primary" : "btn-secondary"} aria-pressed={view === "baseline"}
           onClick={() => setView("baseline")}>Baseline window</button>
-        <button type="button" className={view === "after" ? "btn-primary" : "btn-ghost"} aria-pressed={view === "after"}
+        <button type="button" className={view === "after" ? "btn-primary" : "btn-secondary"} aria-pressed={view === "after"}
           onClick={() => setView("after")}>Updated service pages</button>
       </div>
-      <dl className="grid gap-3 sm:grid-cols-3" aria-live="polite">
-        <div className="rounded-lg border border-canvas-border p-3"><dt className="font-semibold">Search Console</dt><dd>{evidence.clicks} Google Search clicks</dd></div>
-        <div className="rounded-lg border border-canvas-border p-3"><dt className="font-semibold">GA4 organic sessions</dt><dd>{evidence.sessions} sessions · {evidence.inquiries} tracked inquiry events</dd></div>
-        <div className="rounded-lg border border-canvas-border p-3"><dt className="font-semibold">Answer engine sample</dt><dd>{evidence.mentions} mentions across five reviewed prompts</dd></div>
-      </dl>
+      <div aria-live="polite">
+        <dl className="marketing-content-change grid gap-x-5 sm:grid-cols-3" key={view}>
+          <div className="border-t border-canvas-border py-3"><dt className="font-semibold">Search Console</dt><dd>{evidence.clicks} Google Search clicks</dd></div>
+          <div className="border-t border-canvas-border py-3"><dt className="font-semibold">GA4 organic sessions</dt><dd>{evidence.sessions} sessions · {evidence.inquiries} tracked inquiry events</dd></div>
+          <div className="border-t border-canvas-border py-3"><dt className="font-semibold">Answer engine sample</dt><dd>{evidence.mentions} mentions across five reviewed prompts</dd></div>
+        </dl>
+      </div>
       <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={comparable}
         onChange={event => setComparable(event.target.checked)}/> Compare the same page scope, tracking rules and prompt set</label>
       <p role="status">{!comparable ? "Review the tracking or scope change before comparing the windows." :

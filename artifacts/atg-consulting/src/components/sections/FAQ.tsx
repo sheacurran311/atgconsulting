@@ -33,8 +33,8 @@ function Item({ q, a }: { q: string; a: string }) {
 }
 export default function FAQ() {
   return (
-    <section id="faq" className="py-16 sm:py-24" style={{ background: "var(--canvas)" }} aria-labelledby="faq-heading">
-      <div className="max-w-wide mx-auto px-4 sm:px-6 lg:px-8">
+    <section id="faq" className="marketing-section" style={{ background: "var(--canvas)" }} aria-labelledby="faq-heading">
+      <div className="marketing-shell">
         <div className="text-center max-w-xl mx-auto mb-12"><p className="eyebrow mb-3">Pricing and practical questions</p><h2 id="faq-heading" className="section-heading" style={{ color: "var(--canvas-text)" }}>Frequently asked questions</h2></div>
         <div className="max-w-2xl mx-auto rounded-xl overflow-hidden" style={{ border: "1px solid var(--canvas-border)", background: "var(--canvas-1)" }}><div className="px-6 sm:px-8">{faqs.map(f => <Item key={f.q} q={f.q} a={f.a} />)}</div></div>
       </div>

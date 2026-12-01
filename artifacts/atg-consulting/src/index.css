@@ -432,3 +432,190 @@ mark.legal-placeholder {
   font-weight: 600;
   font-style: normal;
 }
+
+/* Public marketing layouts */
+.marketing-shell {
+  width: min(100%, 72rem);
+  margin-inline: auto;
+  padding-inline: clamp(1rem, 4vw, 3rem);
+}
+
+.marketing-section {
+  padding-block: clamp(2.75rem, 6vw, 5.5rem);
+}
+
+.marketing-lede {
+  max-width: 58ch;
+  font-size: clamp(1rem, 1.5vw, 1.1875rem);
+  line-height: 1.6;
+}
+
+.marketing-hero {
+  background: var(--ink);
+  color: var(--ink-text);
+}
+
+.marketing-hero h1,
+.marketing-search-hero h1 {
+  max-width: 14ch;
+  font-size: clamp(2.25rem, 5.1vw, 4.5rem);
+  font-weight: 750;
+  line-height: 1.04;
+  letter-spacing: -.055em;
+  text-wrap: balance;
+}
+
+.marketing-hero .btn,
+.marketing-hero .btn-primary,
+.marketing-hero .btn-secondary-white,
+.marketing-search .btn-primary {
+  min-height: 44px;
+  line-height: 1.25;
+}
+
+.marketing-slider {
+  --slider-border: var(--canvas-border);
+  --slider-text: var(--canvas-text);
+  --slider-muted: var(--canvas-text-2);
+  --slider-surface: var(--canvas-1);
+  min-width: 0;
+}
+
+.marketing-slider-dark {
+  --slider-border: var(--ink-border);
+  --slider-text: var(--ink-text);
+  --slider-muted: #aaaab0;
+  --slider-surface: var(--ink-1);
+}
+
+.marketing-slider-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  margin-bottom: .75rem;
+}
+
+.marketing-slider-label {
+  color: var(--slider-text);
+  font-size: .875rem;
+  font-weight: 650;
+}
+
+.marketing-slider-count {
+  margin-inline-start: .5rem;
+  white-space: nowrap;
+  color: var(--slider-muted);
+  font-variant-numeric: tabular-nums;
+  font-weight: 450;
+}
+
+.marketing-slider-arrows { display: flex; gap: .375rem; }
+.marketing-slider-arrows button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--slider-border);
+  border-radius: 50%;
+  color: var(--slider-text);
+  background: var(--slider-surface);
+  transition: color var(--duration-base) var(--ease-standard), border-color var(--duration-base) var(--ease-standard);
+}
+
+.marketing-slider-arrows button[aria-disabled="true"] { opacity: .45; cursor: default; }
+.marketing-slider-arrows button:not([aria-disabled="true"]):hover { border-color: var(--blue); color: var(--blue); }
+.marketing-slider :focus-visible,
+.marketing-search a:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+.marketing-slider-slide a:focus-visible { outline-offset: 1px; }
+
+.marketing-slider-track {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 100%;
+  gap: .75rem;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scroll-snap-type: x mandatory;
+  scroll-behavior: smooth;
+  scrollbar-width: none;
+  border-radius: var(--radius-lg);
+}
+
+.marketing-slider-track::-webkit-scrollbar { display: none; }
+.marketing-slider-slide { min-width: 0; scroll-snap-align: start; }
+
+.marketing-slide-body {
+  height: 100%;
+  border: 1px solid var(--slider-border);
+  border-radius: var(--radius-lg);
+  background: var(--slider-surface);
+  color: var(--slider-text);
+  padding: clamp(1rem, 3vw, 2rem);
+}
+
+.marketing-slide-body h2,
+.marketing-slide-body h3 {
+  font-size: clamp(1.25rem, 2.3vw, 1.75rem);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -.025em;
+}
+
+.marketing-slide-body p { max-width: 58ch; color: var(--slider-muted); line-height: 1.6; }
+
+.marketing-search-hero {
+  background: var(--ink);
+  color: var(--ink-text);
+  padding-block: clamp(2.75rem, 6vw, 4rem);
+}
+
+.marketing-search-hero h1 {
+  max-width: 22ch;
+  font-size: clamp(2.25rem, 4.6vw, 4rem);
+}
+.marketing-search-hero .marketing-lede { color: #b5b5bd; }
+.marketing-search-copy { max-width: 68ch; color: var(--canvas-text-2); line-height: 1.65; }
+.marketing-search-link {
+  min-height: 44px;
+  display: flex;
+  gap: .75rem;
+  align-items: center;
+  padding-block: .625rem;
+  border-bottom: 1px solid var(--canvas-border);
+  color: var(--canvas-text);
+  font-weight: 600;
+  transition: color var(--duration-base) var(--ease-standard);
+}
+.marketing-search-link:hover { color: var(--blue-btn); text-decoration: underline; text-underline-offset: .2em; }
+.marketing-search-link span { margin-inline-start: auto; color: var(--blue-btn); }
+
+@media (prefers-reduced-motion: reduce) {
+  html, .marketing-slider-track { scroll-behavior: auto; }
+  .marketing-slider-arrows button, .marketing-search-link { transition: none; }
+}
+
+.marketing-search-lower .marketing-shell { width: auto; padding-inline: 0; }
+@media (min-width: 1024px) {
+  .marketing-search-lower {
+    display: grid;
+    grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+    gap: 2rem;
+  }
+  .marketing-search-lower .marketing-search-columns { grid-template-columns: 1fr; }
+}
+
+.marketing-search-related { padding-bottom: clamp(2.75rem, 6vw, 4rem); }
+.marketing-search-columns { display: grid; gap: .5rem 2rem; }
+@media (min-width: 640px) {
+  .marketing-search-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .marketing-content-change { animation: marketing-content-enter 260ms var(--ease-standard) both; }
+}
+
+@keyframes marketing-content-enter {
+  from { opacity: .45; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}

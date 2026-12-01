@@ -8,8 +8,8 @@ const ENGAGEMENTS = [
 
 export default function Tiers() {
   return (
-    <section id="tiers" className="py-16 sm:py-24" style={{ background: "var(--canvas-2)", borderTop: "1px solid var(--canvas-border)" }} aria-labelledby="tiers-heading">
-      <div className="max-w-wide mx-auto px-4 sm:px-6 lg:px-8">
+    <section id="tiers" className="marketing-section" style={{ background: "var(--canvas-2)", borderTop: "1px solid var(--canvas-border)" }} aria-labelledby="tiers-heading">
+      <div className="marketing-shell">
         <p className="eyebrow mb-3">How to work with ATG</p>
         <h2 id="tiers-heading" className="section-heading mb-4" style={{ color: "var(--canvas-text)" }}>The right solution. <span style={{ color: "var(--blue)" }}>A clear proposal.</span></h2>
         <p className="text-base max-w-3xl mb-9" style={{ color: "var(--canvas-text-2)" }}>

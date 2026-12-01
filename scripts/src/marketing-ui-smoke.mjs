@@ -16,6 +16,98 @@ const server = await preview({configFile: path.join(frontend, "vite.config.ts"),
 const origin = server.resolvedUrls.local[0].replace(/\/$/, "");
 const browser = await chromium.launch({headless: true, ...(process.env.ATG_CHROMIUM_EXECUTABLE
   ? {executablePath: process.env.ATG_CHROMIUM_EXECUTABLE, args: ["--no-sandbox", "--disable-dev-shm-usage"]} : {})});
+async function usePublicFixtures(page) {
+  await page.route("**/*", route => {
+    const url = new URL(route.request().url());
+    if (url.origin !== origin) return route.abort();
+    if (url.pathname.startsWith("/api/")) return route.fulfill({json: {}});
+    return route.continue();
+  });
+}
+
+async function swipeNext(page, track) {
+  await track.scrollIntoViewIfNeeded();
+  const bounds = await track.boundingBox();
+  assert.ok(bounds);
+  const y = Math.floor(bounds.y + Math.min(bounds.height / 2, 80));
+  const client = await page.context().newCDPSession(page);
+  try {
+    await client.send("Input.dispatchTouchEvent", {type: "touchStart",
+      touchPoints: [{x: Math.floor(bounds.x + .88 * bounds.width), y}]});
+    for (const fraction of [.75, .59, .43, .27, .12]) {
+      await client.send("Input.dispatchTouchEvent", {type: "touchMove",
+        touchPoints: [{x: Math.floor(bounds.x + fraction * bounds.width), y}]});
+    }
+    await client.send("Input.dispatchTouchEvent", {type: "touchEnd", touchPoints: []});
+  } finally {
+    await client.detach();
+  }
+}
+
+async function verifyMarketingInteractions() {
+  const evidenceDir = process.env.ATG_MARKETING_EVIDENCE;
+  if (evidenceDir) await mkdir(evidenceDir, {recursive: true});
+  for (const viewport of [{width: 320, height: 700}, {width: 390, height: 844}, {width: 1440, height: 900}]) {
+    const mobile = viewport.width < 500;
+    const reducedMotion = viewport.width === 320;
+    const page = await browser.newPage({viewport, hasTouch: mobile, isMobile: mobile,
+      reducedMotion: reducedMotion ? "reduce" : "no-preference"});
+    try {
+      await usePublicFixtures(page);
+      await page.goto(origin + "/", {waitUntil: "domcontentloaded"});
+      const examples = page.getByRole("region", {name: "Project examples"});
+      const exampleTrack = examples.locator(".marketing-slider-track");
+      await examples.getByRole("heading", {name: "Website & brand"}).waitFor();
+      if (evidenceDir && viewport.width !== 320) {
+        await page.evaluate(() => document.fonts.ready);
+        await page.screenshot({path: path.join(evidenceDir, "homepage-" + viewport.width + ".png")});
+      }
+      if (viewport.width === 390) {
+        await swipeNext(page, exampleTrack);
+      } else if (mobile) {
+        await examples.getByRole("button", {name: "Next slide"}).tap();
+      } else {
+        await exampleTrack.press("ArrowRight");
+      }
+      await examples.getByRole("heading", {name: "Sales & marketing"}).waitFor();
+      assert.equal(await examples.getByRole("heading", {name: "Website & brand"}).count(), 0);
+      assert.equal(await exampleTrack.evaluate(element => getComputedStyle(element).scrollBehavior), reducedMotion ? "auto" : "smooth");
+      const serviceSlider = page.getByRole("region", {name: "Service areas"});
+      await serviceSlider.locator(".marketing-slider-track").press("End");
+      const personal = serviceSlider.getByRole("link", {name: "Start a personal assessment"});
+      await personal.waitFor();
+      assert.equal(await personal.getAttribute("href"), "/intake?audience=personal");
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+
+      for (const pathname of ["/seo-aeo", "/seo-aeo/orthopedic-surgeons"]) {
+        await page.goto(origin + pathname, {waitUntil: "domcontentloaded"});
+        const approach = page.getByRole("region", {name: "Search visibility approach"});
+        const stepTwo = marketingPage(pathname).sections[1].title;
+        if (evidenceDir && viewport.width !== 320) {
+          await approach.waitFor();
+          if (pathname === "/seo-aeo") await page.locator("#search-scenario").waitFor();
+          await page.evaluate(() => document.fonts.ready);
+          await page.screenshot({path: path.join(evidenceDir, pathname.slice(1).replaceAll("/", "-") + "-" + viewport.width + ".png")});
+        }
+        await approach.getByRole("button", {name: "Next slide"}).click();
+        await approach.getByRole("heading", {name: stepTwo}).waitFor();
+        const intake = page.locator("main header a[href^='/intake']");
+        assert.equal(await intake.getAttribute("href"), marketingPage(pathname).intake);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+        if (pathname === "/seo-aeo") {
+          await page.getByRole("button", {name: "Updated service pages"}).click();
+          await page.getByText("154 Google Search clicks", {exact: true}).waitFor();
+          const evidence = page.locator(".marketing-content-change");
+          if (reducedMotion) assert.equal(await evidence.evaluate(el => getComputedStyle(el).animationName), "none");
+        }
+      }
+    } finally {
+      await page.close();
+    }
+  }
+  console.log("PASS: homepage and search sliders, native mobile swipe, tap, keyboard, reduced motion and intake links.");
+}
+
 async function verifyHomepageScroll() {
   const viewports = [
     {width: 390, height: 844}, {width: 768, height: 900},
@@ -24,12 +116,7 @@ async function verifyHomepageScroll() {
   for (const viewport of viewports) {
     const page = await browser.newPage({viewport, reducedMotion: "no-preference"});
     try {
-      await page.route("**/*", route => {
-        const url = new URL(route.request().url());
-        if (url.origin !== origin) return route.abort();
-        if (url.pathname.startsWith("/api/")) return route.fulfill({json: {}});
-        return route.continue();
-      });
+      await usePublicFixtures(page);
       assert.equal((await page.goto(origin + "/", {waitUntil: "domcontentloaded"})).status(), 200);
       const section = page.locator("#growth-workflow");
       await section.waitFor();
@@ -97,6 +184,11 @@ async function verifyPrerenderedRoutes() {
       descriptions.add(description);
       const data = JSON.parse(await page.locator('script[type="application/ld+json"]').last().textContent());
       assert.equal(data.url, canonical);
+      if (url === "/seo-aeo" || url.startsWith("/seo-aeo/")) {
+        for (const {title} of marketingPage(url).sections) {
+          assert.equal(await page.getByRole("heading", {name: title, exact: true}).count(), 1, url + " static search evidence");
+        }
+      }
       const href = await page.locator("main a[href^='/intake']").first().getAttribute("href");
       assert.equal(href, cta);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true, url + " overflow at " + width);
@@ -133,7 +225,10 @@ async function verifyPrerenderedRoutes() {
 
 try {
   await verifyHomepageScroll();
-  if (!process.argv.includes("--homepage-scroll")) await verifyPrerenderedRoutes();
+  if (!process.argv.includes("--homepage-scroll")) {
+    await verifyMarketingInteractions();
+    if (!process.argv.includes("--marketing-interactions")) await verifyPrerenderedRoutes();
+  }
 } finally {
   await browser.close();
   await new Promise(resolve => server.httpServer.close(resolve));

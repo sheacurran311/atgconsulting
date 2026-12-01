@@ -1,18 +1,36 @@
 import { lazy, Suspense, useState } from "react";
-import { marketingBody } from "../../../api-server/src/lib/marketingDocument";
+import { isSearchMarketingPage, marketingBody, searchMarketingHeader, searchMarketingLinks } from "../../../api-server/src/lib/marketingDocument";
 import { marketingPage } from "../../../api-server/src/lib/transformationMarketing";
+
+import MarketingSlider from "@/components/sections/MarketingSlider";
 
 const SearchVisibilityDemonstration = lazy(() => import("@/components/sections/SearchVisibilityDemonstration"));
 
 export function TransformationPage({path}: {path: string}) {
   const page = marketingPage(path);
   if (!page) return null;
+  if (isSearchMarketingPage(page.path)) return (
+    <main className="marketing-search">
+      <div dangerouslySetInnerHTML={{__html: searchMarketingHeader(page)}} />
+      <section className="marketing-shell marketing-section grid items-center gap-6 lg:grid-cols-[minmax(0,.8fr)_minmax(0,1.2fr)] lg:gap-16"
+        aria-labelledby="search-approach">
+        <h2 id="search-approach" className="section-heading">How we work on search visibility</h2>
+        <MarketingSlider label="Search visibility approach" slides={page.sections.map(section => ({
+          title: section.title,
+          content: <article className="marketing-slide-body"><h3>{section.title}</h3><p className="mt-2">{section.text}</p></article>,
+        }))} />
+      </section>
+      <div className={page.path === "/seo-aeo" ? "marketing-shell marketing-search-lower" : undefined}>
+        {page.path === "/seo-aeo" && <Suspense fallback={<p className="py-4" role="status">Loading search scenario…</p>}>
+          <SearchVisibilityDemonstration />
+        </Suspense>}
+        <div dangerouslySetInnerHTML={{__html: searchMarketingLinks(page)}} />
+      </div>
+    </main>
+  );
   return <>
     <div dangerouslySetInnerHTML={{__html: marketingBody(page)}} />
     {page.path === "/value-realization" && <ValueScenario />}
-    {page.path === "/seo-aeo" && <Suspense fallback={<p role="status">Loading search scenario…</p>}>
-      <SearchVisibilityDemonstration />
-    </Suspense>}
   </>;
 }
 

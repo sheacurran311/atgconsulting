@@ -69,11 +69,11 @@ export default function HowItWorks() {
   return (
     <section
       id="how-it-works"
-      className="py-16 sm:py-24"
+      className="marketing-section"
       style={{ background: "var(--canvas-2)", borderTop: "1px solid var(--canvas-border)", borderBottom: "1px solid var(--canvas-border)" }}
       aria-labelledby="how-heading"
     >
-      <div className="max-w-wide mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="marketing-shell">
         <div className="grid lg:grid-cols-[1fr_520px] gap-10 lg:gap-20 items-start">
 
           {/* Left */}

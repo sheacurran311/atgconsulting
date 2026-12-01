@@ -14,7 +14,7 @@ P5 passed its gate at `a3800a7` with reconciled admin-only monthly cash, deliver
 
 P6 passed its qualifying CI on the application tree `2344730` and implements bounded CRM reconciliation, exact Gmail evidence, acquisition cohorts and reviewed search snapshots. See the [P6 checkpoint](qa/checkpoints/P6.md).
 
-P7 passed its product gate at `d923c7d` for interactive prospecting and inbound visibility, five guides, founder portfolio, printable packet and the [UI matrix](qa/ATG_R4_UI_MATRIX.md). See the [P7 checkpoint](qa/checkpoints/P7.md). [Normal-motion homepage regression verified](qa/checkpoints/P7.md#independent-normal-motion-homepage-verification).
+P7 passed its product gate at `d923c7d` for interactive prospecting and inbound visibility, five guides, founder portfolio, printable packet and the [UI matrix](qa/ATG_R4_UI_MATRIX.md). See the [P7 checkpoint](qa/checkpoints/P7.md). [Normal-motion homepage regression verified](qa/checkpoints/P7.md#independent-normal-motion-homepage-verification). [Homepage and SEO/AEO visual audit](qa/checkpoints/P7.md#homepage-and-seoaeo-visual-audit).
 
 P8 passed on the application tree `08f0192` with populated-base migration replay, zero drift, four integrated service journeys and 303 API tests. See the [final CI](https://github.com/sheacurran311/atgconsulting/actions/runs/46541342291/job/142280528339), [P8 checkpoint](qa/checkpoints/P8.md), and [acceptance crosswalk](qa/ATG_R4_ACCEPTANCE_CROSSWALK.md).
 

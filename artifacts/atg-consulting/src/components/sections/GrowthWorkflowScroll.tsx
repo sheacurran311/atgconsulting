@@ -56,7 +56,7 @@ function ExampleLane({ kind, cards, active }: {
             </span>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
-                <span className="font-mono text-[10px] tracking-widest" style={{ color: accent }}>{step} / {label}</span>
+                <span className="text-xs font-medium" style={{ color: accent }}>{label[0] + label.slice(1).toLowerCase()}</span>
                 {i < active ? <CircleCheck size={15} color={accent} aria-label="Illustrative stage revealed" /> : null}
               </div>
               <h3 className="font-bold text-sm sm:text-base mb-1" style={{ color: "#f2f5ff" }}>{title}</h3>
@@ -88,15 +88,14 @@ export default function GrowthWorkflowScroll() {
   const stage = reducedMotion ? 2 : active;
 
   return (
-    <section ref={sectionRef} id="growth-workflow" className={reducedMotion ? "relative" : "relative lg:[@media(min-height:900px)]:min-h-[245vh]"} style={{ background: "#080d1a" }} aria-labelledby="growth-workflow-heading">
+    <section ref={sectionRef} id="growth-workflow" className={reducedMotion ? "relative" : "relative lg:[@media(min-height:900px)]:min-h-[185vh]"} style={{ background: "#080d1a" }} aria-labelledby="growth-workflow-heading">
       <div className={reducedMotion ? "relative overflow-hidden" : "relative overflow-hidden lg:[@media(min-height:900px)]:sticky lg:[@media(min-height:900px)]:top-0"}>
         <div aria-hidden="true" className="absolute inset-0 pointer-events-none" style={{ background: "radial-gradient(circle at 50% 48%, rgba(40,90,201,0.20), transparent 56%), linear-gradient(120deg, rgba(63,96,212,0.05), rgba(136,67,242,0.08))" }} />
         {!reducedMotion && (
           <motion.div aria-hidden="true" className="absolute pointer-events-none rounded-full" style={{ width: "32rem", height: "32rem", left: "calc(50% - 16rem)", top: "calc(50% - 16rem)", background: "radial-gradient(circle, rgba(70,115,255,0.26), rgba(123,72,240,0.10) 42%, transparent 70%)", scale: glowScale, opacity: glowOpacity, filter: "blur(18px)" }} />
         )}
         <div className={`relative max-w-wide mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14 flex flex-col ${reducedMotion ? "" : "lg:[@media(min-height:900px)]:min-h-screen"}`}>
-          <div className="max-w-3xl mx-auto text-center mb-6 lg:mb-9">
-            <p className="font-mono text-xs tracking-widest mb-3" style={{ color: "#89aeff" }}>TWO PATHS. ONE CONNECTED GROWTH SYSTEM.</p>
+          <div className="max-w-3xl mx-auto text-center mb-6 lg:mb-7">
             <h2 id="growth-workflow-heading" className="display-lg" style={{ color: "#f6f8ff" }}>Find your next customer. <span style={{ color: "#a8a0ff" }}>Help them find you.</span></h2>
             <p className="text-sm sm:text-base leading-relaxed mt-3 max-w-2xl mx-auto" style={{ color: "#b9c4df" }}>
               Prospecting and follow-up move outward. A clear website and SEO/AEO-ready content bring discovery inward. ATG can connect both to an organized customer journey.
