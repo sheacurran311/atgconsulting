@@ -5,7 +5,7 @@ The [phase ledger](ATG_R4_PHASE_EXECUTION_LEDGER.md) gives statuses and applicat
 | Requirement | Workstreams and prior sections | Implementation and verification |
 |---|---|---|
 | R3-01 structured linkage | W8, W13, W14 · 7–10, 27 | [P2](checkpoints/P2.md), [P8](checkpoints/P8.md). Consultant discovery, reviewed opportunities, stable estimate/implementation/measurement identity, stale approval rejection and four integrated route journeys. |
-| R3-02 commercial integrity | W13, W21, W22 · 10–12 | [P2](checkpoints/P2.md), [P8](checkpoints/P8.md). Pricing provenance, proposal, SOW lifecycle, SLA, regulated access to signed references and private custody metadata. |
+| R3-02 commercial integrity | W13, W21, W22 · 10–12 | [P2](checkpoints/P2.md), [P8](checkpoints/P8.md). Pricing provenance, proposal, SOW lifecycle, SLA, protected access to signed references and private custody metadata. |
 | R3-03 Value Realization Framework | W23 · 14–23 | [P3](checkpoints/P3.md). Registry, exact approved observation links, three forecasts, normalized variance and client drilldown. Original monthly report survives amended scope and measurement. |
 | R3-04 reviewed accounting | W16, W23, W24 · 19–21, 50–52 | [P3](checkpoints/P3.md), [P5](checkpoints/P5.md). Reviewed cash, invoices, refunds, corrections, evidence coverage and founder costs. |
 | R3-05 monthly and SLA reporting | W22, W23 · 13, 23 | [P3](checkpoints/P3.md). Open timing, exceptions, nine-section historical report, revision-specific print and privacy. |
@@ -50,4 +50,11 @@ The [phase ledger](ATG_R4_PHASE_EXECUTION_LEDGER.md) gives statuses and applicat
 | W23 value realization | R3-03–05. Frozen KPI, reconciled cash evidence, coverage, activity and SLA in client-approved reports. |
 | W24 capacity and assignments | R3-04, R3-09. Actual time/cost, calendar, reserve, overcommitment and retention. Multi-consultant staffing is conditional. |
 
-The original mandate's setup, policies and scope are preserved by R3, the commercial plan and P0. The earlier numbered prompt is represented by the section references recorded in R3 and the November 26 independent QA reconciliation. The handoff distinguishes released features, release prerequisites and verified internal implementation.
+## Earlier mandate setup and release sections
+
+| Original sections | Current verification |
+|---|---|
+| 1–6 · mission, references, baseline, positioning, delivery models and commercial policy | [P0](checkpoints/P0.md), [commercial plan](../COMMERCIAL_LAUNCH_MASTER_PLAN_V4.md), [canonical reconciliation](../ATG_IMPLEMENTATION_RECONCILIATION.md) and the [R3 policies](ATG_R3_FINAL_PRODUCT_COMPLETION_MANDATE.md#2-non-negotiable-policies). Retain Free Tools, Guided, DIFY, fractional leadership, all 12 services, short assessment and negotiated commercial terms. |
+| 63–64 · launch prioritization and release prohibitions | [R4 gates](ATG_R4_PHASE_GATED_IMPLEMENTATION.md), [P8 external prerequisites](checkpoints/P8.md#external-release-prerequisites) and [release guidance](../operations-launch.md). Staging and launch actions require separate owner authorization. |
+
+The R3 mapping and the November 26 independent QA handoff preserve the earlier mandate's numbered scope. The current crosswalk uses those recorded references and the original prompt's setup and release topics.
