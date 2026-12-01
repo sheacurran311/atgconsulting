@@ -15,7 +15,7 @@ P1 passed on `cbafbf3`. [P1 checkpoint](qa/checkpoints/P1.md). The [P2 checkpoin
 | P4 | Managed delivery and fractional leadership | PRODUCT_GATE_PASSED at `15d3248`. See the [P4 checkpoint](qa/checkpoints/P4.md). |
 | P5 | Founder operations | PRODUCT_GATE_PASSED at `a3800a7`. [P5 checkpoint](qa/checkpoints/P5.md). |
 | P6 | CRM, acquisition and SEO/AEO | PRODUCT_GATE_PASSED at `2344730`. [P6 checkpoint](qa/checkpoints/P6.md). |
-| P7 | Marketing, education and UI | PRODUCT_GATE_PASSED. [P7 checkpoint](qa/checkpoints/P7.md). |
+| P7 | Marketing, education and UI | PRODUCT_GATE_PASSED. [P7 checkpoint](qa/checkpoints/P7.md). [Normal-motion homepage regression verified](qa/checkpoints/P7.md#independent-normal-motion-homepage-verification). |
 | P8 | Integrated QA and final reconciliation | PRODUCT_GATE_PASSED at `08f0192`. [P8 checkpoint](qa/checkpoints/P8.md) · [Final CI](https://github.com/sheacurran311/atgconsulting/actions/runs/46541342291/job/142280528339). |
 
 Update this table at every checkpoint with exact commit and evidence; do not mark a phase passed for partial work.

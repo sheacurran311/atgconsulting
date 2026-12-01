@@ -16,7 +16,56 @@ const server = await preview({configFile: path.join(frontend, "vite.config.ts"),
 const origin = server.resolvedUrls.local[0].replace(/\/$/, "");
 const browser = await chromium.launch({headless: true, ...(process.env.ATG_CHROMIUM_EXECUTABLE
   ? {executablePath: process.env.ATG_CHROMIUM_EXECUTABLE, args: ["--no-sandbox", "--disable-dev-shm-usage"]} : {})});
-try {
+async function verifyHomepageScroll() {
+  const viewports = [
+    {width: 390, height: 844}, {width: 768, height: 900},
+    {width: 1280, height: 650}, {width: 1440, height: 900},
+  ];
+  for (const viewport of viewports) {
+    const page = await browser.newPage({viewport, reducedMotion: "no-preference"});
+    try {
+      await page.route("**/*", route => {
+        const url = new URL(route.request().url());
+        if (url.origin !== origin) return route.abort();
+        if (url.pathname.startsWith("/api/")) return route.fulfill({json: {}});
+        return route.continue();
+      });
+      assert.equal((await page.goto(origin + "/", {waitUntil: "domcontentloaded"})).status(), 200);
+      const section = page.locator("#growth-workflow");
+      await section.waitFor();
+      await page.evaluate(() => document.fonts.ready);
+      const revealed = '[aria-label="Illustrative stage revealed"]';
+      for (const [progress, count] of [[0, 0], [0.4, 2], [0.8, 4]]) {
+        await section.evaluate((element, fraction) => {
+          const bounds = element.getBoundingClientRect();
+          window.scrollTo({top: bounds.top + scrollY + fraction * (bounds.height - innerHeight), behavior: "instant"});
+        }, progress);
+        await page.waitForFunction(({selector, count}) =>
+          document.querySelectorAll(selector).length === count, {selector: revealed, count});
+      }
+      const cta = section.getByRole("link", {name: "Map my growth workflow"});
+      assert.equal(await cta.getAttribute("href"), "/intake");
+      const layout = await cta.evaluate(link => {
+        const panel = link.closest("#growth-workflow").firstElementChild;
+        return {
+          containsLink: link.getBoundingClientRect().bottom <= panel.getBoundingClientRect().bottom + 1,
+          hasPageOverflow: document.documentElement.scrollWidth > innerWidth + 1,
+        };
+      });
+      assert.deepEqual(layout, {containsLink: true, hasPageOverflow: false}, `homepage at ${viewport.width}×${viewport.height}`);
+      await cta.click({trial: true, timeout: 5000});
+      const next = page.getByRole("heading", {name: "Try a better inquiry handoff"});
+      await next.scrollIntoViewIfNeeded();
+      const bounds = await next.boundingBox();
+      assert.ok(bounds.y >= 0 && bounds.y < viewport.height, "next homepage section is reachable");
+    } finally {
+      await page.close();
+    }
+  }
+  console.log("PASS: homepage scroll stages, intake link and next section with normal motion at 390×844, 768×900, 1280×650 and 1440×900.");
+}
+
+async function verifyPrerenderedRoutes() {
   assert.equal(marketingPaths.length, 30);
   const evidenceDir = process.env.ATG_MARKETING_EVIDENCE;
   if (evidenceDir) await mkdir(evidenceDir, {recursive: true});
@@ -80,6 +129,11 @@ try {
   }
   console.log("PASS: 30 transformation, guide and portfolio routes plus " + industrySites.length +
     " website-design routes at 390px, 768px, and 1440px with JavaScript disabled. Checked metadata, structured data, sitemap, intake hrefs, keyboard focus, overflow and route-family 404s.");
+}
+
+try {
+  await verifyHomepageScroll();
+  if (!process.argv.includes("--homepage-scroll")) await verifyPrerenderedRoutes();
 } finally {
   await browser.close();
   await new Promise(resolve => server.httpServer.close(resolve));

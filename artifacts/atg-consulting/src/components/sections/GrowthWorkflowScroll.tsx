@@ -88,13 +88,13 @@ export default function GrowthWorkflowScroll() {
   const stage = reducedMotion ? 2 : active;
 
   return (
-    <section ref={sectionRef} id="growth-workflow" className={reducedMotion ? "relative" : "relative lg:h-[245vh]"} style={{ background: "#080d1a" }} aria-labelledby="growth-workflow-heading">
-      <div className={reducedMotion ? "relative overflow-hidden" : "relative lg:sticky lg:top-0 lg:h-screen lg:min-h-[720px] overflow-hidden"}>
+    <section ref={sectionRef} id="growth-workflow" className={reducedMotion ? "relative" : "relative lg:[@media(min-height:900px)]:min-h-[245vh]"} style={{ background: "#080d1a" }} aria-labelledby="growth-workflow-heading">
+      <div className={reducedMotion ? "relative overflow-hidden" : "relative overflow-hidden lg:[@media(min-height:900px)]:sticky lg:[@media(min-height:900px)]:top-0"}>
         <div aria-hidden="true" className="absolute inset-0 pointer-events-none" style={{ background: "radial-gradient(circle at 50% 48%, rgba(40,90,201,0.20), transparent 56%), linear-gradient(120deg, rgba(63,96,212,0.05), rgba(136,67,242,0.08))" }} />
         {!reducedMotion && (
           <motion.div aria-hidden="true" className="absolute pointer-events-none rounded-full" style={{ width: "32rem", height: "32rem", left: "calc(50% - 16rem)", top: "calc(50% - 16rem)", background: "radial-gradient(circle, rgba(70,115,255,0.26), rgba(123,72,240,0.10) 42%, transparent 70%)", scale: glowScale, opacity: glowOpacity, filter: "blur(18px)" }} />
         )}
-        <div className="relative max-w-wide mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14 h-full flex flex-col">
+        <div className={`relative max-w-wide mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-14 flex flex-col ${reducedMotion ? "" : "lg:[@media(min-height:900px)]:min-h-screen"}`}>
           <div className="max-w-3xl mx-auto text-center mb-6 lg:mb-9">
             <p className="font-mono text-xs tracking-widest mb-3" style={{ color: "#89aeff" }}>TWO PATHS. ONE CONNECTED GROWTH SYSTEM.</p>
             <h2 id="growth-workflow-heading" className="display-lg" style={{ color: "#f6f8ff" }}>Find your next customer. <span style={{ color: "#a8a0ff" }}>Help them find you.</span></h2>
