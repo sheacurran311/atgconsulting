@@ -1,9 +1,9 @@
 import { Link } from "wouter";
 export default function CTA() {
   return (
-    <section id="cta" className="relative overflow-hidden py-20 sm:py-32" style={{ background: "var(--ink)" }} aria-labelledby="cta-heading">
+    <section id="cta" className="relative overflow-hidden marketing-section" style={{ background: "var(--ink)" }} aria-labelledby="cta-heading">
       <div className="absolute inset-0 bg-dot-dark pointer-events-none" aria-hidden="true" />
-      <div className="relative max-w-wide mx-auto px-4 sm:px-6 lg:px-8 text-center">
+      <div className="relative marketing-shell text-center">
         <p className="font-mono text-xs font-medium mb-5 uppercase" style={{ color: "var(--blue)", letterSpacing: "0.1em" }}>Start with a conversation</p>
         <h2 id="cta-heading" className="display-lg" style={{ color: "var(--ink-text)" }}>
           Let's make your next project <span style={{ color: "var(--blue)" }}>work better.</span>

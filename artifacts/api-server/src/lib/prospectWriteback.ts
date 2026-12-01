@@ -7,7 +7,7 @@
  * Concurrent human edits between that read and write remain possible.
  */
 import { ReplitConnectors } from "@replit/connectors-sdk";
-import { DEFAULT_ATG_PROSPECT_SHEET_ID, SHEET_HEADERS, readProspectPipeline, type Pipeline } from "./prospectSheet";
+import { DEFAULT_ATG_PROSPECT_SHEET_ID, MAX_PROSPECT_ROWS, SHEET_HEADERS, readProspectPipeline, type Pipeline } from "./prospectSheet";
 
 export type ReviewWrite = {
   rowNumber:number; expectedBusiness:string; expectedDomain:string; expectedEmail:string;
@@ -27,7 +27,7 @@ function validDate(x:string):boolean{
 function validEmail(x:string):boolean{return !x||/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(x);}
 export function verifyProposedChange(row:unknown[],payload:ReviewWrite):void{
   const v=(i:number)=>str(row[i]);
-  if(!payload.confirmed||!Number.isSafeInteger(payload.rowNumber)||payload.rowNumber<2||payload.rowNumber>501)
+  if(!payload.confirmed||!Number.isSafeInteger(payload.rowNumber)||payload.rowNumber<2||payload.rowNumber>MAX_PROSPECT_ROWS + 1)
     throw new ProspectWriteConflict("Prospect row or explicit confirmation is invalid.");
   if(!validDate(payload.lastContacted)||!validDate(payload.nextFollowUp)||!payload.lastContacted)
     throw new ProspectWriteConflict("Use valid dates (YYYY-MM-DD) for contact and follow-up.");
@@ -59,7 +59,7 @@ export async function approveSheetUpdate(
     throw new ProspectWriteConflict("Google Sheets write-back is disabled until explicitly enabled.");
   const sheetId=opts.sheetId??process.env.ATG_PROSPECT_SHEET_ID??DEFAULT_ATG_PROSPECT_SHEET_ID;
   if(!/^[A-Za-z0-9_-]{20,100}$/.test(sheetId))throw new ProspectWriteConflict("Invalid ATG spreadsheet identifier.");
-  if(!Number.isSafeInteger(payload.rowNumber)||payload.rowNumber<2||payload.rowNumber>501)
+  if(!Number.isSafeInteger(payload.rowNumber)||payload.rowNumber<2||payload.rowNumber>MAX_PROSPECT_ROWS + 1)
     throw new ProspectWriteConflict("Invalid prospect row.");
   // The SDK's proxy accepts per-request HTTP method and body options.
   const client=opts.client??(new ReplitConnectors() as unknown as Writer);

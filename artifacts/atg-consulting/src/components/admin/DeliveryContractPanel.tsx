@@ -1,3 +1,4 @@
+import StatementEditor from "./StatementEditor";
 import {useEffect,useState} from "react";
 import {adminJson} from "@/lib/adminWork";
 type Milestone={
@@ -30,6 +31,7 @@ export default function DeliveryContractPanel({intakeId}:{intakeId:string}){
   {loading&&<p className="text-sm">Loading approved delivery scope…</p>}
   {error&&<p role="alert" className="text-sm text-red-700">{error}</p>}
   {value&&<>
+   <StatementEditor intakeId={intakeId}/>
    <p className="text-xs font-semibold">{value.acceptedAt?"Client acceptance is recorded.":"Proposal approved by ATG. Client acceptance has not been recorded."}</p>
    {value.kickoff && <section aria-label="Accepted project handoff" className="space-y-3">
     <h4 className="font-bold">Accepted project handoff</h4>

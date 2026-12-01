@@ -17,11 +17,11 @@ export default function ChatVsATG() {
   return (
     <section
       id="chat-vs-atg"
-      className="py-16 sm:py-24"
+      className="marketing-section"
       style={{ background: "var(--canvas)" }}
       aria-labelledby="compare-heading"
     >
-      <div className="max-w-wide mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="marketing-shell">
         <div className="max-w-2xl mb-10">
           <p className="eyebrow mb-3">Why not just use ChatGPT?</p>
           <h2 id="compare-heading" className="section-heading mb-4" style={{ color: "var(--canvas-text)" }}>

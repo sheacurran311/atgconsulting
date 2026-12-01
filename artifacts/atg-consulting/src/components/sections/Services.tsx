@@ -1,80 +1,99 @@
-import { motion, useReducedMotion } from "framer-motion";
+import { serviceDivisions, transformationServices } from "@/content/transformationServices";
+import { ArrowUpRight } from "lucide-react";
+import MarketingSlider from "./MarketingSlider";
 
 const SERVICES = [
   {
-    title: "Website & Logo Design",
-    marker: "DESIGN + DEVELOPMENT",
-    description: "A stronger digital presence that fits your business, not a recycled template. From new logos and brand refreshes to website redesigns, new builds and carefully planned migrations.",
-    offerings: ["Website design, redesign & migration", "Logo design & brand refreshes", "Mobile-friendly UX, forms & SEO foundations", "Hosting, launch and handoff"],
+    "title": "AI Strategy & Advisory",
+    "description": "Assess readiness, prioritize opportunities and establish a practical AI roadmap. Fractional AI leadership provides ongoing strategic guidance within an agreed scope.",
+    "offerings": [
+      "AI readiness and opportunity assessment",
+      "Transformation roadmap and ROI analysis",
+      "Fractional AI leadership",
+      "Technology and vendor advisory"
+    ]
   },
   {
-    title: "AI Sales & Marketing Workflows",
-    marker: "PRACTICAL BUSINESS GROWTH",
-    description: "Use sales and business development experience to build repeatable systems, not generic ad-agency promises. AI helps research prospects, organize opportunities and prepare the next step.",
-    offerings: ["Lead discovery & qualification workflows", "Personalized outreach drafts", "Customer follow-up & review workflows", "Marketing content planning and reporting"],
+    "title": "AI Automation & Agents",
+    "description": "Design and test repeatable workflows and bounded AI agents using approved business information, tools and review controls. Voice AI is scoped as an inbound pilot before production use.",
+    "offerings": [
+      "Workflow and context engineering",
+      "Agentic automation and integrations",
+      "Sales, prospecting and follow-up workflows",
+      "Inbound voice AI pilot evaluation"
+    ]
   },
   {
-    title: "Business Process Automation",
-    marker: "LESS REPETITIVE WORK",
-    description: "Identify the steps your team repeats and design useful automations inside the tools you control. Configure, test, document and teach the process so it works beyond the first demo.",
-    offerings: ["Workflow discovery & process mapping", "Document and admin workflows", "AI assistants and authorized integrations", "Testing, approvals, training and handoff"],
+    "title": "Digital Transformation & Growth",
+    "description": "Modernize the entire digital customer journey, from discoverability and design to customer intake, internal systems and operational reporting.",
+    "offerings": [
+      "Website design, redesign, migration and branding",
+      "SEO/AEO and marketing workflows",
+      "Custom applications and internal tools",
+      "Customer intake and connected systems"
+    ]
   },
   {
-    title: "Personal AI & Productivity",
-    marker: "FOR INDIVIDUALS",
-    description: "Technology consulting isn't just for businesses. Get practical help with planning, organization, digital routines, personal projects and learning the tools that fit your life.",
-    offerings: ["Personal workflow setup", "Planning and organization", "AI tools explained and configured", "Hands-on training"],
+    "title": "Knowledge, Training & Governance",
+    "description": "Make business knowledge accessible to the right people and equip your team to operate AI responsibly.",
+    "offerings": [
+      "Business knowledge management and AI assistants",
+      "Role-specific employee training",
+      "AI policies and permissions",
+      "Testing, documentation and handoff"
+    ]
   },
   {
-    title: "Custom Development",
-    marker: "BUILD WHAT YOU NEED",
-    description: "When an off-the-shelf tool doesn't solve the problem, we can scope a custom website, web app, integration or mobile project with clear requirements and a realistic delivery plan.",
-    offerings: ["Web apps and internal tools", "System integrations", "Mobile app projects when scoped", "Technical discovery and implementation"],
+    "title": "Managed AI & Optimization",
+    "description": "Maintain agreed implementations, measure performance and identify improvements under a defined support agreement.",
+    "offerings": [
+      "Workflow health and performance reviews",
+      "Cost and reliability optimization",
+      "Website and SEO/AEO care",
+      "Recurring reporting and support"
+    ]
   },
   {
-    title: "Fractional Technical Partner",
-    marker: "ONGOING SUPPORT",
-    description: "A dependable technical partner without hiring an internal development team. Get help with site improvements, workflow adjustments, technical decisions and coordinated maintenance under an agreed scope.",
-    offerings: ["Website maintenance and enhancements", "Workflow refinements", "Vendor and software guidance", "Optional ongoing advisory"],
-  },
+    "title": "Personal AI & Productivity",
+    "description": "Get practical help with planning, organization, digital routines, personal projects and learning the tools that fit your life.",
+    "offerings": [
+      "Personal workflow setup",
+      "Planning and organization",
+      "AI tools explained and configured",
+      "Hands-on training"
+    ]
+  }
 ] as const;
 
 export default function Services() {
-  const reducedMotion = useReducedMotion();
   return (
-    <section id="services" className="section-pad" style={{ background: "var(--canvas-1)" }} aria-labelledby="services-heading">
-      <div className="max-w-wide mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="max-w-3xl mb-11">
-          <p className="eyebrow mb-3">What ATG can do for you</p>
-          <h2 id="services-heading" className="display-lg mb-4" style={{ color: "var(--canvas-text)" }}>Real solutions, <span style={{ color: "var(--blue)" }}>not another subscription.</span></h2>
-          <p className="text-base leading-relaxed" style={{ color: "var(--canvas-text-2)" }}>
-            Websites, branding, custom technology, and the AI-powered workflows behind a more efficient operation. Start with one problem or combine services into a complete modernization project.
-          </p>
-        </div>
-        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {SERVICES.map((service, index) => (
-            <motion.article key={service.title} initial={reducedMotion ? false : { opacity: 0, y: 30 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.12 }} transition={{ duration: 0.52, delay: reducedMotion ? 0 : (index % 3) * 0.1 }} className="rounded-xl p-6 flex flex-col" style={{ border: "1px solid var(--canvas-border)", background: "var(--canvas)" }}>
-              <p className="font-mono text-2xs mb-3" style={{ color: "var(--blue)", letterSpacing: "0.08em" }}>{service.marker}</p>
-              <h3 className="font-extrabold text-xl mb-3" style={{ color: "var(--canvas-text)" }}>{service.title}</h3>
-              <p className="text-sm leading-relaxed mb-5" style={{ color: "var(--canvas-text-2)" }}>{service.description}</p>
-              <ul className="space-y-2 mb-6 flex-1">
-                {service.offerings.map((offering) => (
-                  <li key={offering} className="text-xs flex gap-2" style={{ color: "var(--canvas-text-2)" }}><span style={{ color: "var(--blue)" }}>✓</span>{offering}</li>
-                ))}
-              </ul>
-              <a href={`mailto:shea@atgconsulting.io?subject=${encodeURIComponent(`ATG Inquiry: ${service.title}`)}`} className="text-sm font-semibold" style={{ color: "var(--blue)" }}>Discuss this service →</a>
-            </motion.article>
-          ))}
-        </div>
-        <div className="rounded-xl mt-6 p-6 sm:p-8 grid md:grid-cols-[1fr_auto] gap-6 items-center" style={{ background: "var(--ink)", border: "1px solid var(--ink-border)" }}>
-          <div>
-            <p className="font-mono text-2xs mb-2" style={{ color: "var(--blue)" }}>BESPOKE ENGAGEMENTS</p>
-            <h3 className="font-extrabold text-xl mb-2" style={{ color: "var(--ink-text)" }}>Complete Business Modernization</h3>
-            <p className="text-sm" style={{ color: "var(--ink-text-2)" }}>A new website and brand, smarter sales and marketing workflows, practical AI automation, and a technical partner to bring it together. Every project is tailored to your goals and budget.</p>
+    <section id="services" className="marketing-section bg-canvas" aria-labelledby="services-heading">
+      <div className="marketing-shell grid items-start gap-6 lg:grid-cols-[minmax(0,.8fr)_minmax(0,1.2fr)] lg:gap-16">
+        <div>
+          <h2 id="services-heading" className="section-heading">Find the right place to start</h2>
+          <p className="marketing-lede mt-3 text-[var(--canvas-text-2)]">Choose one business problem, combine services in a full modernization project, or get hands-on technology help as an individual.</p>
+          <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2">
+            <a className="marketing-search-link" href="/services">Explore all services <ArrowUpRight size={16} aria-hidden="true" /></a>
+            <a className="marketing-search-link" href="/intake?audience=business&service=digital-transformation">Discuss a full-service project <ArrowUpRight size={16} aria-hidden="true" /></a>
           </div>
-          <a href="mailto:shea@atgconsulting.io?subject=Complete%20Business%20Modernization%20Inquiry" className="btn-primary">Discuss a full-service project →</a>
+          <p className="mt-4 text-sm text-[var(--canvas-text-2)]">You retain control of your systems and communications. ATG does not place ads or run customer communications on its servers.</p>
         </div>
-        <p className="text-xs mt-5" style={{ color: "var(--canvas-text-3)" }}>ATG does not manage advertising placements or operate your customer communications on ATG servers. Your systems remain yours, with appropriate review and approval controls.</p>
+        <MarketingSlider label="Service areas" slides={SERVICES.map(service => {
+          const services = transformationServices.filter(item => serviceDivisions[item.division] === service.title);
+          return {
+            title: service.title,
+            content: <article className="marketing-slide-body">
+              <h3>{service.title}</h3>
+              <p className="mt-2">{service.description}</p>
+              <ul className="mt-3 grid gap-x-6 sm:grid-cols-2">
+                {services.length ? services.map(item => <li key={item.id}>
+                  <a className="marketing-search-link text-sm" href={"/services/" + item.id}>{item.name}<ArrowUpRight size={15} aria-hidden="true" className="ml-auto shrink-0" /></a>
+                </li>) : service.offerings.map(offering => <li key={offering} className="border-b border-canvas-border py-2.5 text-sm">{offering}</li>)}
+              </ul>
+              {!services.length && <a href="/intake?audience=personal" className="btn-primary mt-4">Start a personal assessment</a>}
+            </article>,
+          };
+        })} />
       </div>
     </section>
   );

@@ -1,0 +1,72 @@
+name: Verify ATG Consulting
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: disposable
+          POSTGRES_DB: atg_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d atg_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:disposable@127.0.0.1:5432/atg_ci
+      ATG_INTEGRATION_DATABASE_URL: postgresql://postgres:disposable@127.0.0.1:5432/atg_ci
+      PORT: 4511
+      BASE_PATH: /
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @workspace/api-server exec prisma generate
+      - name: Replay main to feature with existing tenant records
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ -z "$PR_BASE" ]; then
+            git fetch --no-tags --depth=1 origin main
+            PR_BASE=FETCH_HEAD
+          fi
+          bash scripts/db-replay/replay.sh "$PR_BASE"
+      - run: pnpm --filter @workspace/api-server exec prisma migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --exit-code
+      - run: pnpm run build
+      - run: pnpm --filter @workspace/api-server test
+      - run: pnpm --filter @workspace/scripts exec playwright install --with-deps chromium
+      - run: pnpm --filter @workspace/scripts run test:engagement-ui
+        env:
+          ATG_REPORT_EVIDENCE: ${{ runner.temp }}/atg-engagement-report-evidence
+      - uses: actions/upload-artifact@v4
+        with:
+          name: engagement-report-ui-evidence
+          path: ${{ runner.temp }}/atg-engagement-report-evidence
+          if-no-files-found: error
+      - run: pnpm --filter @workspace/scripts run test:marketing-ui
+        env:
+          ATG_MARKETING_EVIDENCE: ${{ runner.temp }}/atg-marketing-evidence
+      - uses: actions/upload-artifact@v4
+        with:
+          name: marketing-ui-and-print-evidence
+          path: ${{ runner.temp }}/atg-marketing-evidence
+          if-no-files-found: error
+      - run: pnpm audit --prod

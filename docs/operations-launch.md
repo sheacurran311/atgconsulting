@@ -1,5 +1,7 @@
 # AI services and operations launch
 
+For draft PR #81, use the [P8 checkpoint](qa/checkpoints/P8.md) for current product verification, staging prerequisites and release holds. The populated-base replay runs only on disposable PostgreSQL. Before an authorized release, compare the exact deployed schema to the approved application SHA, review the additive SQL and index locks, back up the environment and verify a restore in isolation. Application rollback retains the additive records. The release notes below describe earlier delivery work.
+
 For the current admin, native workflow and up-to-20 Done-for-you changes in PR #55, see [Admin work and delivery guide](admin-operations.md) and [Native library / client implementation lists](native-automation-library.md). That batch requires **no new migration**. Database steps below describe the earlier operating-guide release; do not repeat schema changes solely for PR #55.
 
 For the privacy and recap publication changes, see [Private drafts and approved sharing](private-drafts-sharing.md), including the verification record and remaining authenticated release checks.
@@ -23,6 +25,10 @@ Reviewed assessment reports can now be emailed explicitly by an administrator. A
 5. Test normal cases, missing/incorrect input, duplicates, expired connections, missed schedules, and the pause/recovery path. Record redacted evidence and actual dates before changing status.
 6. Publish the operating guide, walk through running and stopping the workflow, obtain acceptance of that version, and remove temporary access. Deliver training and agreed setup artifacts.
 7. Review after 30 days: compare measured effort and errors with the baseline, review actual costs, and decide whether to expand, adjust, or retire. Record care hours, response expectations, and escalation owners in the agreement; do not imply an uncontracted SLA.
+
+## Current branch database delta
+
+Generate the Prisma diff from the deployed SHA to the intended branch SHA. From the previously verified feature baseline this continuation adds the `AtgProspectSuppression` table with a text primary key, source, actor and timestamp. Engagement assessment, contract, evidence, report and SLA incident records reuse the pre-existing append-only `EngagementRevision` table and its client foreign key and composite uniqueness. Retain all historical commercial and report rows. Before release, obtain a restorable backup, confirm the target/environment and inspect Replit's proposed changes. Record the resulting test and production schema observations separately. Application rollback uses the previous compatible release and keeps additive tables and records.
 
 ## Replit release steps
 
