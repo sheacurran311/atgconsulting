@@ -4,7 +4,7 @@
  */
 import { useState, useEffect } from "react";
 import { useRoute, Link } from "wouter";
-import LogoLockup from "@/components/LogoLockup";
+import Footer from "@/components/sections/Footer";
 
 interface Post {
   id: string; slug: string; title: string; metaDescription: string;
@@ -79,18 +79,13 @@ export default function BlogPostPage() {
 
   return (
     <div className="min-h-screen" style={{ background: "var(--canvas)" }}>
-      <header style={{ borderBottom: "1px solid var(--canvas-border)", background: "var(--canvas-1)" }}>
-        <div className="max-w-content mx-auto px-4 sm:px-6 lg:px-8 py-4 flex items-center justify-between gap-4">
-          <Link to="/"><LogoLockup variant="light" height={24} /></Link>
-          <Link to="/blog"><span className="text-sm hover:underline" style={{ color: "var(--canvas-text-2)" }}>← All posts</span></Link>
-        </div>
-      </header>
-
-      <main className="max-w-2xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+      <main className="marketing-section">
+        <div className="marketing-shell max-w-2xl">
         {loading && <p className="text-sm" style={{ color: "var(--canvas-text-3)" }}>Loading…</p>}
-        {notFound && <div className="text-center py-16"><h1 className="font-bold text-xl mb-2" style={{ color: "var(--canvas-text)" }}>Post not found</h1><Link to="/blog"><span className="text-sm underline" style={{ color: "var(--blue-btn)" }}>← All posts</span></Link></div>}
+        {notFound && <div className="text-center"><h1 className="font-bold text-xl mb-2" style={{ color: "var(--canvas-text)" }}>Post not found</h1><Link to="/blog"><span className="text-sm underline" style={{ color: "var(--blue-btn)" }}>← All posts</span></Link></div>}
         {post && (
           <>
+            <p className="mb-6"><Link to="/blog"><span className="text-sm hover:underline" style={{ color: "var(--blue-btn)" }}>← All posts</span></Link></p>
             <div className="mb-8">
               <p className="font-mono text-xs mb-2" style={{ color: "var(--canvas-text-3)" }}>
                 {new Date(post.publishAt ?? post.createdAt).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}
@@ -114,18 +109,9 @@ export default function BlogPostPage() {
             </div>
           </>
         )}
-      </main>
-
-      <footer style={{ borderTop: "1px solid var(--canvas-border)", background: "var(--canvas-1)", marginTop: "48px" }}>
-        <div className="max-w-content mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-wrap gap-4 items-center justify-between">
-          <p className="text-xs" style={{ color: "var(--canvas-text-3)" }}>© ATG Consulting LTD · Colorado, USA</p>
-          <div className="flex gap-4">
-            {[["Blog", "/blog"], ["Terms", "/terms"], ["Privacy", "/privacy"]].map(([l, t]) => (
-              <Link key={t} to={t!}><span className="text-xs hover:underline" style={{ color: "var(--canvas-text-3)" }}>{l}</span></Link>
-            ))}
-          </div>
         </div>
-      </footer>
+      </main>
+      <Footer />
     </div>
   );
 }

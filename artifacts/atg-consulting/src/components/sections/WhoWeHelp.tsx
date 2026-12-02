@@ -35,7 +35,7 @@ export default function WhoWeHelp() {
         </div>
         <div className="grid gap-5 lg:grid-cols-[minmax(0,.68fr)_minmax(0,1.32fr)] lg:gap-8">
           <div aria-label="Choose a workflow example" role="group">
-            <div className="grid grid-cols-2 gap-1.5">
+            <div className="grid grid-cols-2 gap-1.5 lg:grid-cols-1">
               {VERTICALS.map((v) => (
                 <button
                   key={v.id}

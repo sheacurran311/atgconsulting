@@ -36,7 +36,24 @@ export default function ChatVsATG() {
           </p>
         </div>
 
-        <div className="overflow-x-auto rounded-xl" style={{ border: "1px solid var(--canvas-border)" }}>
+        <div className="grid gap-3 md:hidden">
+          {rows.map((r) => (
+            <article key={r.label} className="rounded-xl p-4" style={{ border: "1px solid var(--canvas-border)", background: "var(--canvas-1)" }}>
+              <p className="label-mono">{r.label}</p>
+              <p className="mt-3 text-xs font-medium" style={{ color: "var(--canvas-text-3)", letterSpacing: "0.06em" }}>AI CHAT TOOLS</p>
+              <p className="mt-1 text-sm" style={{ color: "var(--canvas-text-2)" }}>{r.chat}</p>
+              <p className="mt-3 text-xs font-medium" style={{ color: "var(--blue)", letterSpacing: "0.06em" }}>ATG CONSULTING</p>
+              <p className="mt-1 flex items-start gap-2 text-sm font-medium" style={{ color: "var(--canvas-text)" }}>
+                <svg className="mt-0.5 h-4 w-4 flex-shrink-0" style={{ color: "var(--blue)" }} fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
+                </svg>
+                {r.atg}
+              </p>
+            </article>
+          ))}
+        </div>
+
+        <div className="hidden overflow-x-auto rounded-xl md:block" style={{ border: "1px solid var(--canvas-border)" }}>
           <table className="min-w-full" style={{ background: "var(--canvas-1)" }}>
             <thead>
               <tr style={{ borderBottom: "1px solid var(--canvas-border)" }}>

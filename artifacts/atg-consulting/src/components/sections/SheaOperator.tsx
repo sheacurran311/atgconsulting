@@ -45,11 +45,11 @@ export default function SheaOperator() {
   return (
     <section
       id="about"
-      className="py-16 sm:py-24"
+      className="marketing-section"
       style={{ background: "var(--ink)" }}
       aria-labelledby="shea-heading"
     >
-      <div className="max-w-wide mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="marketing-shell">
         {/* Grid: left=bio, right=what he does */}
         <div className="grid lg:grid-cols-2 gap-12 lg:gap-16">
 

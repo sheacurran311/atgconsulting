@@ -4,7 +4,7 @@
  */
 import { useState, useEffect } from "react";
 import { Link } from "wouter";
-import LogoLockup from "@/components/LogoLockup";
+import Footer from "@/components/sections/Footer";
 
 interface Post { id: string; slug: string; title: string; metaDescription: string; tags: string[]; publishAt: string | null; createdAt: string }
 
@@ -23,17 +23,9 @@ export default function BlogPage() {
 
   return (
     <div className="min-h-screen" style={{ background: "var(--canvas)" }}>
-      <header style={{ borderBottom: "1px solid var(--canvas-border)", background: "var(--canvas-1)" }}>
-        <div className="max-w-content mx-auto px-4 sm:px-6 lg:px-8 py-4 flex items-center justify-between gap-4">
-          <Link to="/"><LogoLockup variant="light" height={24} /></Link>
-          <div className="flex gap-4 text-sm" style={{ color: "var(--canvas-text-2)" }}>
-            <Link to="/intake"><span className="hover:underline" style={{ color: "var(--blue-btn)" }}>Free assessment →</span></Link>
-          </div>
-        </div>
-      </header>
-
-      <main className="max-w-content mx-auto px-4 sm:px-6 lg:px-8 py-12">
-        <div className="mb-10">
+      <main className="marketing-section">
+        <div className="marketing-shell">
+        <div className="mb-10 max-w-content">
           <p className="font-mono text-2xs mb-2" style={{ color: "var(--blue)", letterSpacing: "0.1em" }}>ATG CONSULTING · BLOG</p>
           <h1 className="font-extrabold text-4xl mb-3" style={{ color: "var(--canvas-text)", letterSpacing: "-0.04em" }}>Practical AI for real businesses</h1>
           <p className="text-lg" style={{ color: "var(--canvas-text-2)" }}>No hype. No invented stats. Just what actually works for small teams.</p>
@@ -58,18 +50,9 @@ export default function BlogPage() {
             ))}
           </div>
         )}
-      </main>
-
-      <footer style={{ borderTop: "1px solid var(--canvas-border)", background: "var(--canvas-1)", marginTop: "64px" }}>
-        <div className="max-w-content mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-wrap gap-4 items-center justify-between">
-          <p className="text-xs" style={{ color: "var(--canvas-text-3)" }}>© ATG Consulting LTD · Colorado, USA</p>
-          <div className="flex gap-4">
-            {[["Terms", "/terms"], ["Privacy", "/privacy"], ["Refunds", "/refunds"]].map(([l, t]) => (
-              <Link key={t} to={t!}><span className="text-xs hover:underline" style={{ color: "var(--canvas-text-3)" }}>{l}</span></Link>
-            ))}
-          </div>
         </div>
-      </footer>
+      </main>
+      <Footer />
     </div>
   );
 }

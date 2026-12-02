@@ -15,7 +15,7 @@ export default function WorkflowDemonstration() {
   const [area, setArea] = useState("covered");
   const [reviewed, setReviewed] = useState(false);
   const path = paths[mode];
-  return <section className="mx-auto max-w-wide px-4 py-12 sm:px-6 lg:px-8" aria-labelledby="inquiry-demo">
+  return <section className="marketing-section" aria-labelledby="inquiry-demo"><div className="marketing-shell">
     <h2 className="section-heading mb-3" id="inquiry-demo">Try a better inquiry handoff</h2>
     <p className="mb-5 max-w-2xl">Use the sample controls to compare how a service business could handle an inquiry. The examples and outcomes are illustrative.</p>
     <div className="flex flex-wrap gap-2">
@@ -49,5 +49,5 @@ export default function WorkflowDemonstration() {
       <p className="text-sm">For search, compare Search Console clicks with consented conversion measures from the site. Track any observed answer-engine citation separately.</p>
       <a className="btn-primary inline-flex" href="/services/workflow-engineering">Explore workflow engineering</a>
     </div>
-  </section>;
+  </div></section>;
 }

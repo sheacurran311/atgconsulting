@@ -30,7 +30,7 @@ export default function Footer() {
             </a>
           </div>
 
-          <nav className="flex items-center gap-5" aria-label="Footer navigation">
+          <nav className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 sm:justify-end" aria-label="Footer navigation">
             {[
               ...(typeof import.meta.env.VITE_LINKEDIN_URL === "string" && /^https?:\/\//.test(import.meta.env.VITE_LINKEDIN_URL)
                 ? [{ href: import.meta.env.VITE_LINKEDIN_URL, label: "LinkedIn", external: true }]
@@ -50,7 +50,7 @@ export default function Footer() {
                   <Link
                     key={l.label}
                     to={l.href}
-                    className="text-sm font-medium transition-colors"
+                    className="whitespace-nowrap text-sm font-medium transition-colors"
                     style={style}
                     onMouseEnter={onEnter}
                     onMouseLeave={onLeave}
@@ -66,7 +66,7 @@ export default function Footer() {
                 download={"download" in l && l.download ? true : undefined}
                 target={"external" in l && l.external ? "_blank" : undefined}
                 rel={"external" in l && l.external ? "noopener noreferrer" : undefined}
-                className="text-sm font-medium transition-colors"
+                className="whitespace-nowrap text-sm font-medium transition-colors"
                 style={style}
                 onMouseEnter={onEnter}
                 onMouseLeave={onLeave}

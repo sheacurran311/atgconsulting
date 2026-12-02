@@ -20,7 +20,8 @@ export default function HomePage() {
       <WorkflowDemonstration />
       <WhoWeHelp />
       <HowItWorks />
-      <section className="mx-auto max-w-wide px-4 py-12 sm:px-6 lg:px-8" aria-labelledby="atg-value-heading">
+      <section className="marketing-section" aria-labelledby="atg-value-heading">
+        <div className="marketing-shell">
         <div className="grid items-start gap-5 rounded-2xl border border-canvas-border bg-canvas-1 p-6 sm:p-8 md:grid-cols-[1fr_auto]">
           <div className="max-w-2xl">
             <h2 id="atg-value-heading" className="section-heading mb-3">See what changed after implementation</h2>
@@ -31,8 +32,10 @@ export default function HomePage() {
             <a className="btn-ghost" href="/seo-aeo">Explore SEO and AEO</a>
           </div>
         </div>
+        </div>
       </section>
-      <section className="mx-auto max-w-wide px-4 py-12 sm:px-6 lg:px-8" aria-labelledby="business-guides">
+      <section className="marketing-section" aria-labelledby="business-guides">
+        <div className="marketing-shell">
         <h2 id="business-guides" className="section-heading mb-4">Practical guides for your first project</h2>
         <div className="grid gap-4 sm:grid-cols-2">
           {[
@@ -46,9 +49,11 @@ export default function HomePage() {
           </a>)}
         </div>
         <a className="btn-primary mt-5 inline-flex" href="/guides">Browse all practical guides</a>
+        </div>
       </section>
       <SheaOperator />
-      <section className="mx-auto max-w-wide px-4 py-10 sm:px-6 lg:px-8" aria-labelledby="founder-projects">
+      <section className="marketing-section" aria-labelledby="founder-projects">
+        <div className="marketing-shell">
         <h2 id="founder-projects" className="section-heading mb-3">Projects built by Shea</h2>
         <ul className="grid gap-4 sm:grid-cols-3">
           <li><strong>Fandomly</strong><p>Fan engagement, loyalty and rewards for creators.</p></li>
@@ -56,6 +61,7 @@ export default function HomePage() {
           <li><strong>AgentBets.gg</strong><p>An experimental prediction market project for AI agents.</p></li>
         </ul>
         <a className="btn-ghost mt-5 inline-flex" href="/portfolio">Explore the founder portfolio</a>
+        </div>
       </section>
       <Tiers />
       <ChatVsATG />
