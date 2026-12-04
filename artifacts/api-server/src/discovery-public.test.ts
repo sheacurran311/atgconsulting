@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { EventEmitter, once } from "node:events";
 import express from "express";
 import request from "supertest";
 import { prisma } from "./lib/db";
@@ -28,13 +29,14 @@ test("public discovery completes and resumes without an account or AI key", {tim
     Object.assign(rows.get(where.id), data);
     return rows.get(where.id);
   }) as any;
-  const reportGate = Promise.withResolvers<void>();
-  const reportSaved = Promise.withResolvers<void>();
+  const reportEvents = new EventEmitter();
+  const reportGate = once(reportEvents, "release");
+  const reportSaved = once(reportEvents, "saved");
   prisma.workflowTemplate.findMany = (async () => {
-    await reportGate.promise;
+    await reportGate;
     return [];
   }) as any;
-  prisma.discoveryIntake.updateMany = (async ({ where, data }: any) => { const row = rows.get(where.id); if (!row || (where.consentGiven === false && row.consentGiven)) return { count: 0 }; Object.assign(row, data); if (data.reportDraft) reportSaved.resolve(); return { count: 1 }; }) as any;
+  prisma.discoveryIntake.updateMany = (async ({ where, data }: any) => { const row = rows.get(where.id); if (!row || (where.consentGiven === false && row.consentGiven)) return { count: 0 }; Object.assign(row, data); if (data.reportDraft) reportEvents.emit("saved"); return { count: 1 }; }) as any;
   prisma.user.findUnique = (async () => null) as any;
   const app = express();
   app.use(express.json());
@@ -84,8 +86,8 @@ test("public discovery completes and resumes without an account or AI key", {tim
     assert.equal(rows.get(sessionId).contactEmail, "prospect@example.com");
     assert.equal(rows.get(sessionId).consentGiven, true);
     assert.ok(!rows.get(sessionId).reportDraft, "confirmation does not wait for review preparation");
-    reportGate.resolve();
-    await reportSaved.promise;
+    reportEvents.emit("release");
+    await reportSaved;
     assert.ok(rows.get(sessionId).reportDraft);
     assert.equal((await request(app).post("/api/discovery/next").send({ sessionId, answers: [] })).status, 409);
     rows.get(sessionId).expiresAt = new Date(0);
@@ -94,7 +96,7 @@ test("public discovery completes and resumes without an account or AI key", {tim
     assert.equal(extraction.status, 503);
     assert.match(extraction.body.error, /question-by-question/);
   } finally {
-    reportGate.resolve();
+    reportEvents.emit("release");
     prisma.discoveryIntake.create = original.create;
     prisma.discoveryIntake.findUnique = original.findUnique;
     prisma.discoveryIntake.update = original.update;
