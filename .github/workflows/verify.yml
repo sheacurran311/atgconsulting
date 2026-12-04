@@ -40,17 +40,14 @@ jobs:
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @workspace/api-server exec prisma generate
-      - name: Replay main to feature with existing tenant records
-        env:
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
+      - name: Replay the pre-PR-81 database with existing tenant records
         run: |
-          if [ -z "$PR_BASE" ]; then
-            git fetch --no-tags --depth=1 origin main
-            PR_BASE=FETCH_HEAD
-          fi
-          bash scripts/db-replay/replay.sh "$PR_BASE"
+          BASELINE=61daede2f654cf8347ae7202bc691d24aac3eb81
+          git fetch --no-tags --depth=1 origin "$BASELINE"
+          bash scripts/db-replay/replay.sh "$BASELINE"
       - run: pnpm --filter @workspace/api-server exec prisma migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --exit-code
       - run: pnpm run build
+      - run: pnpm --filter @workspace/scripts run test:production-web
       - run: pnpm --filter @workspace/api-server test
       - run: pnpm --filter @workspace/scripts exec playwright install --with-deps chromium
       - run: pnpm --filter @workspace/scripts run test:engagement-ui
