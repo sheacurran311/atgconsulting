@@ -10,6 +10,7 @@ import { industrySites } from "@/content/industrySites";
  * Invite links: /intake/i/:token — loads prefilled context from server.
  * Resume: /intake?resume=<sessionId> — rehydrates saved progress.
  */
+import { Check } from "lucide-react";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useRoute, useLocation } from "wouter";
 import AssessmentQuestion from "@/components/AssessmentQuestion";
@@ -515,7 +516,7 @@ export default function IntakePage() {
               )}
 
               <div className="space-y-2 mb-7">
-                {["Up to 11 questions", "No passwords, tokens, or confidential client data", "Shea reviews before any follow-up"].map((p) => (
+                {["Up to 10 questions", "No passwords, tokens, or confidential client data", "Shea reviews before any follow-up"].map((p) => (
                   <p key={p} className="flex gap-2 text-sm" style={{ color: "var(--ink-text-2)" }}>
                     <span style={{ color: "var(--blue)" }}>›</span>{p}
                   </p>
@@ -553,7 +554,7 @@ export default function IntakePage() {
                 What's your email address?
               </h2>
               <p className="text-sm mb-5" style={{ color: "var(--ink-text-2)", lineHeight: 1.6 }}>
-                We'll use this address for your assessment follow-up. No account is required. You can create one later with the same email to link your assessment.
+                Use your company email if you have one. A personal address is fine. We’ll use it for your assessment follow-up.
               </p>
               <input
                 autoFocus
@@ -692,7 +693,7 @@ export default function IntakePage() {
                   minHeight: "58px", opacity: submitting ? 0.6 : 1,
                 }}
               >
-                {submitting ? "Submitting and preparing your assessment…" : "Submit my assessment →"}
+                {submitting ? "Saving your assessment…" : "Submit my assessment →"}
               </button>
             </div>
           )}
@@ -745,8 +746,8 @@ export default function IntakePage() {
           {/* ── Done ── */}
           {phase === "done" && (
             <div style={{ textAlign: "center" }}>
-              <div style={{ width: "72px", height: "72px", borderRadius: "20px", background: "rgba(59,107,255,0.12)", border: "1px solid rgba(59,107,255,0.3)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "32px", margin: "0 auto 24px" }}>
-                ✓
+              <div style={{ width: "72px", height: "72px", borderRadius: "20px", background: "rgba(59,107,255,0.12)", border: "1px solid rgba(59,107,255,0.3)", display: "flex", alignItems: "center", justifyContent: "center", color: "#9CB6FF", margin: "0 auto 24px" }}>
+                <Check size={32} strokeWidth={2.5} aria-hidden="true" />
               </div>
               <h2 style={{ color: "var(--ink-text)", fontSize: "clamp(22px, 5vw, 30px)", fontWeight: 800, letterSpacing: "-0.025em", marginBottom: "12px" }}>
                 Received. Shea will review personally.

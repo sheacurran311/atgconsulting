@@ -9,7 +9,7 @@ import { nextQuestion } from "./lib/discoveryAI";
 
 // Exercise the real combined router: testing discovery alone misses auth
 // middleware in earlier sibling routers that intercepts public requests.
-test("public discovery completes and resumes without an account or AI key", async (t) => {
+test("public discovery completes and resumes without an account or AI key", {timeout: 10_000}, async (t) => {
   const oldKey = process.env.XAI_API_KEY;
   const oldEnabled = process.env.INTAKE_ENABLED;
   const oldEmailProvider = process.env.EMAIL_PROVIDER;
@@ -28,8 +28,13 @@ test("public discovery completes and resumes without an account or AI key", asyn
     Object.assign(rows.get(where.id), data);
     return rows.get(where.id);
   }) as any;
-  prisma.workflowTemplate.findMany = (async () => []) as any;
-  prisma.discoveryIntake.updateMany = (async ({ where, data }: any) => { const row = rows.get(where.id); if (!row || (where.consentGiven === false && row.consentGiven)) return { count: 0 }; Object.assign(row, data); return { count: 1 }; }) as any;
+  const reportGate = Promise.withResolvers<void>();
+  const reportSaved = Promise.withResolvers<void>();
+  prisma.workflowTemplate.findMany = (async () => {
+    await reportGate.promise;
+    return [];
+  }) as any;
+  prisma.discoveryIntake.updateMany = (async ({ where, data }: any) => { const row = rows.get(where.id); if (!row || (where.consentGiven === false && row.consentGiven)) return { count: 0 }; Object.assign(row, data); if (data.reportDraft) reportSaved.resolve(); return { count: 1 }; }) as any;
   prisma.user.findUnique = (async () => null) as any;
   const app = express();
   app.use(express.json());
@@ -57,10 +62,12 @@ test("public discovery completes and resumes without an account or AI key", asyn
     assert.equal(next.body.answers[0].answer, "prospect@example.com");
     assert.equal(next.body.aiUsed, false);
     let count = 0;
+    const askedIds: string[] = [];
     while (!next.body.done && count++ < 30) {
       const q = next.body.questions[0];
       assert.ok(q);
-      const answer = q.id === "decision_authority" ? "Yes, full authority" : "Test answer";
+      askedIds.push(q.id);
+      const answer = q.id === "audience" ? "My business" : "Test answer";
       next = await request(app).post("/api/discovery/next").send({
         sessionId, answers: [{ id: q.id, category: q.category, question: q.text, answer }],
       });
@@ -68,11 +75,17 @@ test("public discovery completes and resumes without an account or AI key", asyn
     }
     assert.ok(next.body.done);
     assert.ok(count > 5);
+    assert.ok(askedIds.includes("contact_name"));
+    assert.ok(!askedIds.includes("company_name"));
+    assert.ok(!askedIds.includes("contact_email"), "the initial email is not asked again");
     assert.ok(next.body.answers.some((a: any) => a.id === "top_problems"));
-    const submitted = await request(app).post("/api/discovery/submit").send({ sessionId, finalAnswers: [], contactEmail: " Prospect@Example.com ", consentGiven: true, engMemberToken: null });
+    const submitted = await request(app).post("/api/discovery/submit").timeout({deadline: 3000}).send({ sessionId, finalAnswers: [], contactEmail: " Prospect@Example.com ", consentGiven: true, engMemberToken: null });
     assert.equal(submitted.status, 200, "prior question requests must not consume submission quota");
     assert.equal(rows.get(sessionId).contactEmail, "prospect@example.com");
     assert.equal(rows.get(sessionId).consentGiven, true);
+    assert.ok(!rows.get(sessionId).reportDraft, "confirmation does not wait for review preparation");
+    reportGate.resolve();
+    await reportSaved.promise;
     assert.ok(rows.get(sessionId).reportDraft);
     assert.equal((await request(app).post("/api/discovery/next").send({ sessionId, answers: [] })).status, 409);
     rows.get(sessionId).expiresAt = new Date(0);
@@ -81,6 +94,7 @@ test("public discovery completes and resumes without an account or AI key", asyn
     assert.equal(extraction.status, 503);
     assert.match(extraction.body.error, /question-by-question/);
   } finally {
+    reportGate.resolve();
     prisma.discoveryIntake.create = original.create;
     prisma.discoveryIntake.findUnique = original.findUnique;
     prisma.discoveryIntake.update = original.update;

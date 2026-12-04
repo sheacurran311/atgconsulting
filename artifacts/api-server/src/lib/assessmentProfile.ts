@@ -160,7 +160,7 @@ export function preCallQuestions(answers:Answer[]):Question[] {
     ? industry.question+" Include your current website if you have one."
     : track.prompt;
   const contextId="meeting_context_"+track.name.toLowerCase().replace(/[^a-z]+/g,"_");
-  const ids=["contact_email","contact_name","audience",...(audienceFrom(answers)!=="personal"?["company_name","business_type"]:[]),
+  const ids=["contact_email","contact_name","audience",...(audienceFrom(answers)!=="personal"?["business_type"]:[]),
     "top_problems",...(goals.length>1?["first_priority"]:[]),contextId,"success_definition","urgency","budget_range"];
   const detailed=new Map(assessmentQuestions(answers).map(question=>[question.id,question]));
   return ids.flatMap((id):Question[]=>{

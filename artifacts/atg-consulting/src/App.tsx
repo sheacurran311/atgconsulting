@@ -3,7 +3,7 @@ import { marketingPage } from "../../api-server/src/lib/transformationMarketing"
 import { industrySites, industryBody } from "@/content/industrySites";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Route, Switch, Router, useLocation, Redirect } from "wouter";
-import { ClerkProvider, useUser } from "@clerk/react";
+import { ClerkProvider } from "@clerk/react";
 import { clerkPubKey, clerkProxyUrl, clerkAppearance, basePath, stripBase } from "@/lib/clerk";
 import AccountLanding from "@/components/AccountLanding";
 import IntakeEntry from "@/components/IntakeEntry";
@@ -91,12 +91,6 @@ function Metadata() {
   return null;
 }
 
-function HomeRedirect() {
-  const { isLoaded, isSignedIn } = useUser();
-  if (isLoaded && isSignedIn && !window.location.hash) return <Redirect to="/app" />;
-  return <HomePage />;
-}
-
 function AuthenticatedApp() {
   const [, setLocation] = useLocation();
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -128,7 +122,7 @@ function AuthenticatedApp() {
       <Suspense fallback={<p role="status" className="px-6 py-4">Loading workspace…</p>}>
       <Switch>
         {/* Marketing */}
-        <Route path="/" component={HomeRedirect} />
+        <Route path="/" component={HomePage} />
         <Route path="/auth/continue" component={AccountLanding} />
         <Route path="/sign-in/*?" component={SignInPage} />
         <Route path="/sign-up/*?" component={SignUpPage} />
