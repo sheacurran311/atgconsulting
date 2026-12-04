@@ -10,6 +10,7 @@
     "hello": "tsx ./src/hello.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test:engagement-ui": "node --import tsx ./src/engagement-ui-smoke.mjs",
+    "test:production-web": "node --import tsx ./src/production-web-smoke.mjs",
     "test:marketing-ui": "node --import tsx ./src/marketing-ui-smoke.mjs"
   },
   "devDependencies": {

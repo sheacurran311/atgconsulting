@@ -1,5 +1,36 @@
 # AI services and operations launch
 
+## Production routing and release smoke test
+
+The Replit web artifact runs the production Node server against the built frontend. The server serves each prerendered marketing document at its directory URL, preserves SPA deep links, and returns HTTP 404 for unknown marketing subpages. Replit routes /api to the separate API service. The production entry point is exercised by `pnpm --filter @workspace/scripts run test:production-web` after the frontend build.
+
+After publishing an approved commit:
+
+1. Use a direct HTTP GET on /seo-aeo/, /services/ai-readiness/, and /website-design/doctors/. Confirm each initial HTML document contains its own title, canonical, and visible main heading. Confirm an unknown service slug returns 404, /api/healthz responds, and the public assessment still opens.
+2. Complete one synthetic assessment using a mailbox you control. Verify that the intake reaches the operator, the confirmation displays the correct next step, and any authorized notification arrives.
+3. Inspect the actual production database through a read-only connection. The first query lists the required tables and refund check. Once both fit-call tables exist, the second query counts legacy outcomes missing their current revision. A missing object or nonzero count requires reconciliation against the committed SQL before relying on the affected workflow.
+
+   ```sql
+   SELECT to_regclass('public."FitCallRevision"') AS fit_call_revisions,
+          to_regclass('public."QuoteRefundEvent"') AS refund_events,
+          EXISTS (
+            SELECT 1 FROM pg_constraint
+            WHERE conrelid = to_regclass('public."QuoteRefundEvent"')
+              AND conname = 'QuoteRefundEvent_amounts_check'
+              AND convalidated
+          ) AS refund_amount_check;
+
+   SELECT count(*) AS missing_current_fit_call_revisions
+   FROM "FitCallOutcome" AS outcome
+   WHERE NOT EXISTS (
+     SELECT 1 FROM "FitCallRevision" AS snapshot
+     WHERE snapshot."fitCallId" = outcome.id AND snapshot.revision = outcome.revision
+   );
+   ```
+
+4. Send one test message from the actual outreach mailbox to a controlled inbox. Check the received Authentication-Results for SPF, DKIM, DMARC, and alignment with the From domain. Exercise the actual opt-out route and verify that the test address is suppressed before the first prospect batch. Configure SPF from the verified list of sending services to preserve authentication for every existing sender.
+
+
 For draft PR #81, use the [P8 checkpoint](qa/checkpoints/P8.md) for current product verification, staging prerequisites and release holds. The populated-base replay runs only on disposable PostgreSQL. Before an authorized release, compare the exact deployed schema to the approved application SHA, review the additive SQL and index locks, back up the environment and verify a restore in isolation. Application rollback retains the additive records. The release notes below describe earlier delivery work.
 
 For the current admin, native workflow and up-to-20 Done-for-you changes in PR #55, see [Admin work and delivery guide](admin-operations.md) and [Native library / client implementation lists](native-automation-library.md). That batch requires **no new migration**. Database steps below describe the earlier operating-guide release; do not repeat schema changes solely for PR #55.

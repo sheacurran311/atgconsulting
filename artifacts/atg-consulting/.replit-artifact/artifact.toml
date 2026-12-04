@@ -16,12 +16,12 @@ run = "pnpm --filter @workspace/atg-consulting run dev"
 
 [services.production]
 build = [ "pnpm", "--filter", "@workspace/atg-consulting", "run", "build" ]
-serve = "static"
-publicDir = "artifacts/atg-consulting/dist/public"
 
-[[services.production.rewrites]]
-from = "/*"
-to = "/index.html"
+[services.production.run]
+args = ["node", "artifacts/atg-consulting/serve-production.mjs"]
+
+[services.production.health.startup]
+path = "/"
 
 [services.env]
 PORT = "21956"
