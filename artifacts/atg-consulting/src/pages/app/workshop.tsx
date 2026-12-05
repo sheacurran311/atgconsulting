@@ -33,7 +33,7 @@ export function WorkshopHomePage() {
         <h1 className="font-extrabold text-2xl mb-3" style={{ color: "var(--canvas-text)", letterSpacing: "-0.03em" }}>AI Workshop</h1>
         <div className="rounded-xl p-6" style={{ border: "1px solid rgba(59,107,255,0.25)", background: "rgba(59,107,255,0.05)" }}>
           <p className="font-semibold text-sm mb-2" style={{ color: "var(--canvas-text)" }}>This workshop is on paid plans.</p>
-          <p className="text-sm mb-4" style={{ color: "var(--canvas-text-2)" }}>Self-serve, Guided, and Done-for-you can open it. You run every exercise in your own assistant.</p>
+          <p className="text-sm mb-4" style={{ color: "var(--canvas-text-2)" }}>Available with an eligible account. Exercises use your own assistant.</p>
           <Link href="/app/account" className="btn-primary text-sm" style={{ padding: "8px 14px" }}>View your plan</Link>
         </div>
       </Shell>

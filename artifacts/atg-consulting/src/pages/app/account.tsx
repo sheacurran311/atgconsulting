@@ -20,7 +20,7 @@ const TIER_LABELS: Record<string, string> = {
 };
 
 const HELP_STYLE_LABELS: Record<string, string> = {
-  self_serve: "Self-serve", guided: "Guided",
+  self_serve: "Free Tools", guided: "Guided",
   done_for_you: "Done-for-you", not_sure: "Not sure",
 };
 

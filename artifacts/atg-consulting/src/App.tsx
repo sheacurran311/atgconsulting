@@ -3,7 +3,7 @@ import { marketingPage } from "../../api-server/src/lib/transformationMarketing"
 import { industrySites, industryBody } from "@/content/industrySites";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Route, Switch, Router, useLocation, Redirect } from "wouter";
-import { ClerkProvider, useUser } from "@clerk/react";
+import { ClerkProvider } from "@clerk/react";
 import { clerkPubKey, clerkProxyUrl, clerkAppearance, basePath, stripBase } from "@/lib/clerk";
 import AccountLanding from "@/components/AccountLanding";
 import IntakeEntry from "@/components/IntakeEntry";
@@ -46,7 +46,6 @@ const AdminCatalogPage = lazy(() => import("@/pages/admin/catalog"));
 const AdminTodayPage = lazy(() => import("@/pages/admin/today"));
 const AdminProspectingPage = lazy(() => import("@/pages/admin/prospecting"));
 const AdminWorkshopPage = lazy(() => import("@/pages/admin/workshop"));
-const AutomationLibraryPage = lazy(() => import("@/pages/app/automations"));
 const AdminAutomationLibraryPage = lazy(() => import("@/pages/app/automations").then(module => ({default: module.AdminAutomationLibraryPage})));
 const WorkshopHomePage = lazy(() => import("@/pages/app/workshop").then(module => ({default: module.WorkshopHomePage})));
 const WorkshopLessonPage = lazy(() => import("@/pages/app/workshop").then(module => ({default: module.WorkshopLessonPage})));
@@ -91,12 +90,6 @@ function Metadata() {
   return null;
 }
 
-function HomeRedirect() {
-  const { isLoaded, isSignedIn } = useUser();
-  if (isLoaded && isSignedIn && !window.location.hash) return <Redirect to="/app" />;
-  return <HomePage />;
-}
-
 function AuthenticatedApp() {
   const [, setLocation] = useLocation();
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -128,7 +121,7 @@ function AuthenticatedApp() {
       <Suspense fallback={<p role="status" className="px-6 py-4">Loading workspace…</p>}>
       <Switch>
         {/* Marketing */}
-        <Route path="/" component={HomeRedirect} />
+        <Route path="/" component={HomePage} />
         <Route path="/auth/continue" component={AccountLanding} />
         <Route path="/sign-in/*?" component={SignInPage} />
         <Route path="/sign-up/*?" component={SignUpPage} />
@@ -155,7 +148,7 @@ function AuthenticatedApp() {
         {/* Client portal */}
         <Route path="/app" component={DashboardPage} />
         <Route path="/app/plan" component={PlanPage} />
-        <Route path="/app/automations" component={AutomationLibraryPage} />
+        <Route path="/app/automations"><Redirect to="/app?tab=operations" replace /></Route>
         <Route path="/app/sessions" component={SessionsPage} />
         <Route path="/app/consultations/:id" component={ConsultationsPage} />
         <Route path="/app/consultations" component={ConsultationsPage} />

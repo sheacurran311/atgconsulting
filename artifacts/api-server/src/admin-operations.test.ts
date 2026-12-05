@@ -129,28 +129,26 @@ test("native bot recommendations use current and legacy intake priorities withou
   assert.ok(microsoft.find((r) => r.id === "lead-follow-up-queue")!.sources.every((s) => !s.startsWith("Google")));
 });
 
-test("native library is available to all provisioned accounts while preserving intake isolation", async () => {
-  const db = mockDb(); let tier = "SELF_SERVE"; let queriedClient = "";
-  db.set(prisma.client, "findUnique", async ({ where }: any) => where.id === "missing" ? null : { id: where.id, tier });
+test("the native library is admin-only and uses the selected client's intake", async () => {
+  const db = mockDb(); let queriedClient = "";
+  db.set(prisma.client, "findUnique", async ({ where }: any) => where.id === "missing" ? null : { id: where.id });
   db.set(prisma.discoveryIntake, "findFirst", async ({ where }: any) => { queriedClient = where.clientId; return { id: "intake-a", createdAt: new Date(), answers: '[{"id":"top_problems","answer":"Sales follow-ups and outreach"}]' }; });
   const app = appFor(createAutomationLibraryRouter(resolve));
   try {
-    assert.equal((await request(app).get("/api/automation-library")).status, 401);
+    assert.equal((await request(app).get("/api/automation-library").set("x-role", "CLIENT")).status, 404);
     assert.equal((await request(app).get("/api/admin/automation-library").set("x-role", "CLIENT")).status, 403);
-    for (tier of ["NONE", "GUIDED", "WHITE_GLOVE"]) {
-      const allowed = await request(app).get("/api/automation-library").set("x-role", "CLIENT");
-      assert.equal(allowed.status, 200); assert.equal(allowed.body.bots.length, 30);
-    }
-    assert.equal((await request(app).get("/api/automation-library").set("x-role", "ADMIN").set("x-view", "true")).status, 200);
-    tier = "SELF_SERVE";
-    const diy = await request(app).get("/api/automation-library?clientId=client-b").set("x-role", "CLIENT");
-    assert.equal(diy.status, 200); assert.equal(diy.body.bots.length, 30); assert.equal(queriedClient, "client-a"); assert.match(diy.headers["cache-control"], /no-store/);
-    assert.ok(!("answers" in diy.body.personalization));
-    const admin = await request(app).get("/api/admin/automation-library?clientId=client-b").set("x-role", "ADMIN"); assert.equal(admin.status, 200); assert.equal(queriedClient, "client-b");
-    assert.deepEqual(admin.body.bots[0].instructions, diy.body.bots[0].instructions);
+    assert.equal((await request(app).get("/api/admin/automation-library").set("x-role", "ADMIN").set("x-view", "true")).status, 403);
+
+    const admin = await request(app).get("/api/admin/automation-library?clientId=client-b").set("x-role", "ADMIN");
+    assert.equal(admin.status, 200);
+    assert.equal(admin.body.bots.length, 30);
+    assert.equal(queriedClient, "client-b");
+    assert.match(admin.headers["cache-control"], /no-store/);
+    assert.ok(!("answers" in admin.body.personalization));
     assert.equal((await request(app).get("/api/admin/automation-library?clientId=missing").set("x-role", "ADMIN")).status, 404);
   } finally { db.restore(); }
 });
+
 
 test("approve and publish is one guarded, retry-safe action and respects future schedules", async () => {
   const db = mockDb(); let writes = 0; let race = false;

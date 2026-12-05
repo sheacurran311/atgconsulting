@@ -115,7 +115,7 @@ export default function DayView({ tier, testMode }: { tier: string; testMode: bo
       </div>
 
       <p className="text-xs mb-4" style={{ color: "var(--canvas-text-3)" }}>
-        Suggestions help you plan your day. When you're ready, install a workflow routine in your AI platform to run on a schedule.
+        Suggestions help you plan your day. Open Project delivery to see implementation progress for your agreed workflows.
       </p>
 
       {actionError && <p className="text-sm mb-3" role="alert" style={{ color: "#DC2626" }}>{actionError}</p>}

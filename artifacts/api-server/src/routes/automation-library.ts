@@ -1,6 +1,6 @@
 import { Router, type RequestHandler } from "express";
 import { prisma } from "../lib/db";
-import { withUser, requireAuth, requireAdmin, type AuthedRequest } from "../lib/auth";
+import { withUser, requireAdmin, type AuthedRequest } from "../lib/auth";
 import { NATIVE_REVIEWED_AT, nativePlatforms, recommendAutomationBots } from "../lib/automationLibrary";
 
 async function libraryFor(clientId: string | null) {
@@ -11,19 +11,9 @@ async function libraryFor(clientId: string | null) {
 }
 export function createAutomationLibraryRouter(resolve: RequestHandler = withUser) {
   const router = Router();
-  router.get("/automation-library", resolve, requireAuth, async (req, res) => {
-    const user = (req as AuthedRequest).atgUser!;
-    const client = user.clientId ? await prisma.client.findUnique({ where: { id: user.clientId }, select: { tier: true } }) : null;
-    // Free Tools includes native workflow recipes for all provisioned accounts.
-    // Intake access remains bound to the authenticated user, never a caller-supplied ID.
-    if (!(user.role === "ADMIN" && !user.isImpersonating) && !client) {
-      res.status(404).json({ error: "Complete the intake to access free workflow resources." }); return;
-    }
-    res.setHeader("Cache-Control", "private, no-store");
-    res.json(await libraryFor(user.clientId)); // Caller-supplied customer IDs are deliberately ignored.
-  });
   router.get("/admin/automation-library", resolve, requireAdmin, async (req, res) => {
     const user = (req as AuthedRequest).atgUser!;
+    if (user.isImpersonating) { res.sendStatus(403); return; }
     const clientId = typeof req.query.clientId === "string" ? req.query.clientId : user.clientId;
     if (clientId && !await prisma.client.findUnique({ where: { id: clientId }, select: { id: true } })) { res.status(404).json({ error: "Client not found." }); return; }
     res.setHeader("Cache-Control", "private, no-store");
