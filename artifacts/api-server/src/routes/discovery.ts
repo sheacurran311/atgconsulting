@@ -204,7 +204,7 @@ router.post("/discovery/start", async (req, res) => {
   // Attach helper text to the email question for the client
   const questionsWithMeta = firstQuestions.map((q) =>
     q.id === "contact_email"
-      ? { ...q, helperText: "Use your preferred address for assessment follow-up. An account is optional." }
+      ? { ...q, helperText: "Company email preferred if you have one. A personal address is fine." }
       : q
   );
 
@@ -444,22 +444,28 @@ router.post("/discovery/submit", async (req, res) => {
     ].filter(Boolean).join("\n"),
   ).catch((err) => console.error("[email] intake notice failed", err));
 
-  // Analyze once after consent. The admin may retry if the provider is down.
+  // The intake and its links are saved. Review preparation can take several seconds.
+  res.json({ ok: true, sessionId: session.id, approverInviteUrl });
+  void prepareSubmittedIntake(session.id, allAnswers).catch(() => {
+    console.error("[intake] review preparation pending operator retry");
+  });
+});
+
+async function prepareSubmittedIntake(intakeId: string, answers: AnsweredQuestion[]) {
   try {
-    const analysisAnswers = allAnswers.filter((a) => !["contact_name", "contact_email", "approver_name", "approver_email"].includes(a.id));
+    const analysisAnswers = answers.filter((a) => !["contact_name", "contact_email", "approver_name", "approver_email"].includes(a.id));
     const templates = await prisma.workflowTemplate.findMany({ where: { enabled: true }, select: { slug: true } });
     const { tokensUsed, ...draft } = await generateReportDraft(analysisAnswers, "This prospect", "their work or household", templates.map((t) => t.slug));
-    await prisma.discoveryIntake.updateMany({ where: { id: session.id, reportDraft: null, reportApprovedAt: null }, data: { reportDraft: JSON.stringify(draft), tokensUsed: { increment: tokensUsed } } });
+    await prisma.discoveryIntake.updateMany({ where: { id: intakeId, reportDraft: null, reportApprovedAt: null }, data: { reportDraft: JSON.stringify(draft), tokensUsed: { increment: tokensUsed } } });
   } catch (err) {
     console.error("[intake] final analysis unavailable", err instanceof Error ? err.name : "error");
   }
-  const linked = await prisma.discoveryIntake.findUnique({ where: { id: session.id }, select: { clientId: true } });
+  const linked = await prisma.discoveryIntake.findUnique({ where: { id: intakeId }, select: { clientId: true } });
   if (linked?.clientId) {
     const { draftPlaybookIfMissing } = await import("./playbook");
-    await draftPlaybookIfMissing(linked.clientId, session.id).catch(() => console.error("[playbook] draft pending operator retry"));
+    await draftPlaybookIfMissing(linked.clientId, intakeId);
   }
-  res.json({ ok: true, sessionId: session.id, approverInviteUrl });
-});
+}
 
 // ── POST /api/discovery/extract — parse pasted text or PDF ───────────────────
 

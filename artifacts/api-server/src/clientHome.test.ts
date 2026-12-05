@@ -31,10 +31,12 @@ test("next actions stay empty when nothing is waiting", () => {
     pendingOutputs: 0,
     openActionItems: 0,
   }), []);
-  assert.equal(buildNextActions({
+  const actions = buildNextActions({
     guidedRemaining: 2,
     unreadMessages: 1,
     pendingOutputs: 0,
     openActionItems: 0,
-  }).length, 2);
+  });
+  assert.equal(actions.length, 2);
+  assert.equal(actions.find((action) => action.id === "book-session")?.href, "/app/consultations");
 });

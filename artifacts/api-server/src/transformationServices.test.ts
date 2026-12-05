@@ -22,7 +22,7 @@ test("all expanded goals are business-only, route to one pre-call prompt and pro
     assert.ok(!personalOptions.includes(service.goal),service.id);
     const rows=[business,{id:"top_problems",answer:JSON.stringify([service.goal])}];
     const plan=preCallQuestions(rows);
-    assert.ok(plan.length<=11,service.id);
+    assert.ok(plan.length<=10,service.id);
     assert.equal(plan.filter(q=>q.id.startsWith("meeting_context_")).length,1);
     assert.ok(plan.some(q=>q.text===service.prompt));
     const prep=firstCallPrep(JSON.stringify(rows));
@@ -35,7 +35,7 @@ test("mixed priorities preserve fractional leadership and existing website scope
   const goal=transformationServices.find(s=>s.id==="fractional-ai-leadership")!.goal;
   const rows=[business,{id:"top_problems",answer:JSON.stringify(["Build or redesign a website",goal])},{id:"first_priority",answer:goal}];
   assert.deepEqual(firstCallPrep(JSON.stringify(rows)).tracks.map(t=>t.name),["Fractional AI leadership","Websites"]);
-  assert.equal(preCallQuestions(rows).length,11);
+  assert.equal(preCallQuestions(rows).length,10);
 });
 
 import { serviceWorkflowLinks, workflowCandidates } from "./lib/serviceWorkflowLinks";

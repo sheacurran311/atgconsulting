@@ -6,7 +6,7 @@ import { api, type CatalogAssistant } from "@/lib/api";
 
 const TIER_FIT: Record<string, string> = {
   all: "Any plan",
-  SELF_SERVE: "Self-serve",
+  SELF_SERVE: "Free Tools",
   GUIDED: "Guided",
   WHITE_GLOVE: "Done-for-you",
 };

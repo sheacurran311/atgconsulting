@@ -43,7 +43,6 @@ export default function AppShell({ children, wide = false, allowWithoutIntake = 
   const { account } = useAccount();
   const [location, setLocation] = useLocation();
   const operator = hasOperator(account?.tier);
-  const visibleNavItems = account?.tier === "SELF_SERVE" ? [...navItems.slice(0, 3), { label: "Automation bots", to: "/app/automations", icon: LayoutDashboard }, ...navItems.slice(3)] : navItems;
 
   const [exitError, setExitError] = useState("");
   async function openAdmin() {
@@ -89,7 +88,7 @@ export default function AppShell({ children, wide = false, allowWithoutIntake = 
 
         {/* Nav */}
         <nav className="flex-1 min-h-0 overflow-y-auto p-2 space-y-0.5 mt-1" aria-label="Client portal navigation">
-          {visibleNavItems.map((item) => {
+          {navItems.map((item) => {
             const active = location === item.to || (item.to !== "/app" && location.startsWith(item.to));
             return (
               <Link key={item.to} to={item.to}>
@@ -142,7 +141,7 @@ export default function AppShell({ children, wide = false, allowWithoutIntake = 
           overflowY: "hidden",
         }}
       >
-        {visibleNavItems.map((item) => {
+        {navItems.map((item) => {
           const active = location === item.to || (item.to !== "/app" && location.startsWith(item.to));
           return (
             <Link key={item.to} to={item.to}>

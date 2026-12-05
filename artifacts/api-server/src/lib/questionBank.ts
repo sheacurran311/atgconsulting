@@ -40,7 +40,8 @@ export const QUESTION_BANK: Question[] = [
   {
     id: "contact_email",
     category: "contact",
-    text: "What's the best email address to reach you?",
+    text: "What’s your email address?",
+    helperText: "Company email preferred if you have one. A personal address is fine.",
     type: "text",
     core: true,
   },
