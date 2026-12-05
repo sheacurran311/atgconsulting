@@ -9,16 +9,9 @@ import type { ClientHomePayload } from "@/lib/api";
 
 const TIER_LABEL: Record<string, string> = {
   NONE: "No plan selected",
-  SELF_SERVE: "Self-serve",
+  SELF_SERVE: "Free Tools",
   GUIDED: "Guided",
   WHITE_GLOVE: "Done-for-you",
-};
-
-const STATE_LABEL: Record<string, string> = {
-  locked: "Locked",
-  ready: "Ready",
-  installed: "Installed",
-  verified: "Verified",
 };
 
 function Card({ kicker, children }: { kicker: string; children: ReactNode }) {
@@ -44,9 +37,9 @@ export default function ClientHome({ home }: { home: ClientHomePayload }) {
 
   return (
     <div className="grid lg:grid-cols-2 gap-4">
-      <Card kicker="YOUR AI TEAM & OPERATING GUIDE">
-        <p className="text-sm mb-3">Follow the audit, pilot, testing, and care milestones. Review your workflow contracts, report an issue, and download your published guide.</p>
-        <a href="/app?tab=operations" className="text-sm font-semibold" style={{ color: "var(--blue-btn)" }}>Open my team & guide →</a>
+      <Card kicker="PROJECT DELIVERY">
+        <p className="text-sm mb-3">See agreed workflows, implementation milestones, and ongoing care in your published operating guide.</p>
+        <a href="/app?tab=operations" className="text-sm font-semibold" style={{ color: "var(--blue-btn)" }}>View project delivery →</a>
       </Card>
       <Card kicker="WHERE YOU ARE">
         <p className="font-semibold text-sm" style={{ color: "var(--canvas-text)" }}>{whereCopy(home)}</p>
@@ -95,21 +88,6 @@ export default function ClientHome({ home }: { home: ClientHomePayload }) {
             {home.nextActions.map((action) => (
               <li key={action.id}>
                 <Link href={action.href} className="text-sm font-semibold" style={{ color: "var(--blue)" }}>{action.label}</Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
-
-      <Card kicker="RECOMMENDED WORKFLOWS">
-        {home.workflows.length === 0 ? (
-          <p className="text-sm" style={{ color: "var(--canvas-text-2)" }}>No workflows recommended yet.</p>
-        ) : (
-          <ul className="space-y-2">
-            {home.workflows.map((row) => (
-              <li key={row.slug} className="flex items-center justify-between gap-3">
-                <span className="text-sm" style={{ color: "var(--canvas-text)" }}>{row.name}</span>
-                <span className="font-mono text-2xs" style={{ color: "var(--canvas-text-3)" }}>{STATE_LABEL[row.state] ?? row.state}</span>
               </li>
             ))}
           </ul>
@@ -188,7 +166,7 @@ export default function ClientHome({ home }: { home: ClientHomePayload }) {
       <Card kicker="AI WORKSHOP">
         {home.workshop.locked ? (
           <>
-            <p className="text-sm" style={{ color: "var(--canvas-text-2)" }}>The workshop opens on Self-serve, Guided, and Done-for-you.</p>
+            <p className="text-sm" style={{ color: "var(--canvas-text-2)" }}>The workshop is available with an eligible account.</p>
             <Link href="/app/account" className="text-sm font-semibold" style={{ color: "var(--blue)" }}>View your plan</Link>
           </>
         ) : home.workshop.totalLessons === 0 ? (

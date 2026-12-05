@@ -1,5 +1,7 @@
 # Current execution priority | November 27, 2026
 
+Client projects use Guided or DIFY. The client dashboard links to published project delivery for agreed workflows, milestones and ongoing care. The 30 starter automation recipes are an internal admin resource. Historical tier values remain supported for existing records.
+
 The [R4 phase-gated implementation protocol](qa/ATG_R4_PHASE_GATED_IMPLEMENTATION.md) and [phase execution ledger](qa/ATG_R4_PHASE_EXECUTION_LEDGER.md) are mandatory execution instructions. The original commercial roadmap below remains the scope authority and historical workstream reference; its dates and phase ordering are superseded by the R4 product phases. Complete every applicable phase acceptance criterion, including UI, tests, security and evidence; update this master plan and the canonical reconciliation before advancing. Continue automatically until all product gates pass; external staging/provider/owner gates are tracked separately. The next session resumes the first unpassed phase. No outreach, production deployment or main merge is authorized.
 
 P1 passed on `cbafbf3`. [P1 checkpoint](qa/checkpoints/P1.md). The [P2 checkpoint](qa/checkpoints/P2.md) records discovery, measurement links, negotiated terms, signed custody and agreement lifecycle evidence.

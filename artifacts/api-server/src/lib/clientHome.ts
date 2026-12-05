@@ -39,7 +39,7 @@ export function buildNextActions(input: {
 }): HomeAction[] {
   const actions: HomeAction[] = [];
   if (input.guidedRemaining != null && input.guidedRemaining > 0) {
-    actions.push({ id: "book-session", label: "Book a guided session", href: "/app/sessions" });
+    actions.push({ id: "book-session", label: "Book a guided session", href: "/app/consultations" });
   }
   if (input.unreadMessages > 0) {
     actions.push({ id: "unread-message", label: "Read Shea's reply", href: "/app#messages" });

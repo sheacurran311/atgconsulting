@@ -16,7 +16,7 @@ interface BannerState {
 }
 
 const TIER_LABELS: Record<string, string> = {
-  NONE: "No plan", SELF_SERVE: "Self-serve", GUIDED: "Guided", WHITE_GLOVE: "White Glove",
+  NONE: "No plan", SELF_SERVE: "Free Tools", GUIDED: "Guided", WHITE_GLOVE: "White Glove",
 };
 
 export default function ImpersonationBanner() {

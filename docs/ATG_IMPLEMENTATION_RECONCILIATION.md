@@ -1,5 +1,7 @@
 # R4 execution precedence | November 27, 2026
 
+Client projects use Guided or DIFY. The client dashboard links to published project delivery for agreed workflows, milestones and ongoing care. The 30 starter automation recipes are an internal admin resource. Historical tier values remain supported for existing records.
+
 Use the [phase-gated implementation protocol](qa/ATG_R4_PHASE_GATED_IMPLEMENTATION.md) and [execution ledger](qa/ATG_R4_PHASE_EXECUTION_LEDGER.md). R3 did not close substantive product criteria. Complete one phase, test, commit, update canonical status and evidence, then continue. External staging and release acceptance remain separate. Do not reinterpret earlier partial implementation as completed.
 
 P0 passed. See the [baseline checkpoint](qa/checkpoints/P0.md).

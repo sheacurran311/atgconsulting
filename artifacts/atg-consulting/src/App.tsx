@@ -46,7 +46,6 @@ const AdminCatalogPage = lazy(() => import("@/pages/admin/catalog"));
 const AdminTodayPage = lazy(() => import("@/pages/admin/today"));
 const AdminProspectingPage = lazy(() => import("@/pages/admin/prospecting"));
 const AdminWorkshopPage = lazy(() => import("@/pages/admin/workshop"));
-const AutomationLibraryPage = lazy(() => import("@/pages/app/automations"));
 const AdminAutomationLibraryPage = lazy(() => import("@/pages/app/automations").then(module => ({default: module.AdminAutomationLibraryPage})));
 const WorkshopHomePage = lazy(() => import("@/pages/app/workshop").then(module => ({default: module.WorkshopHomePage})));
 const WorkshopLessonPage = lazy(() => import("@/pages/app/workshop").then(module => ({default: module.WorkshopLessonPage})));
@@ -149,7 +148,7 @@ function AuthenticatedApp() {
         {/* Client portal */}
         <Route path="/app" component={DashboardPage} />
         <Route path="/app/plan" component={PlanPage} />
-        <Route path="/app/automations" component={AutomationLibraryPage} />
+        <Route path="/app/automations"><Redirect to="/app?tab=operations" replace /></Route>
         <Route path="/app/sessions" component={SessionsPage} />
         <Route path="/app/consultations/:id" component={ConsultationsPage} />
         <Route path="/app/consultations" component={ConsultationsPage} />

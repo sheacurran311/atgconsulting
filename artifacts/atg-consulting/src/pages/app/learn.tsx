@@ -4,7 +4,7 @@ import AppShell from "@/components/app/AppShell";
 import WhichAi from "@/components/app/WhichAi";
 import { api, type Module, type ModulePreview } from "@/lib/api";
 
-const TIER_LABELS: Record<string, string> = { NONE: "Free", SELF_SERVE: "Self-serve", GUIDED: "Guided", WHITE_GLOVE: "Done-for-you" };
+const TIER_LABELS: Record<string, string> = { NONE: "Free", SELF_SERVE: "Free Tools", GUIDED: "Guided", WHITE_GLOVE: "Done-for-you" };
 
 type ModuleWithMeta = ModulePreview;
 
